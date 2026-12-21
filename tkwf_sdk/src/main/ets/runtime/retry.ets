@@ -8,16 +8,15 @@ import { TkwfOperationKind, TkwfRequest } from './types';
  * when `retryMutations` is true AND the operation carries a non-empty
  * idempotency key.
  *
- * Never retried: RATE_LIMITED (server throttle), INVALID_ARGUMENT
- * (deterministic local failure), CANCELLED, and TIMEOUT. TIMEOUT is excluded
- * because the caller's `timeoutMs` budget has already been consumed; retrying
- * would silently double the timeout budget of one logical call.
+ * Never retried (unified exclusion set, takes precedence over explicit
+ * `retryOn`; aligned with TS/Dart in v4.10.172): RATE_LIMITED (server throttle),
+ * INVALID_ARGUMENT (deterministic local failure), CANCELLED, and TIMEOUT.
+ * TIMEOUT is excluded because the caller's `timeoutMs` budget has already been
+ * consumed; retrying would silently double the timeout budget of one logical call.
  *
  * Jitter: Dart models jitter as a boolean; ArkTS keeps a numeric ratio (0..1)
  * so the downward jitter window is configurable (0.2 keeps 80%..100% of the
- * delay). Retry exclusion lists also differ across SDKs (TS baseline excludes
- * only RATE_LIMITED; Dart additionally excludes INVALID_ARGUMENT/CANCELLED;
- * ArkTS additionally excludes TIMEOUT) — registered in D07E §8.3 / G32.
+ * delay).
  */
 export class TkwfRetryConfig {
   maxAttempts: number;

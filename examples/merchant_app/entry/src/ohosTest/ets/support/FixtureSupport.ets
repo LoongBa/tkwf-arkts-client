@@ -13,6 +13,7 @@ import {
   TkwfContext,
   TkwfContextDelegate,
   TkwfErrorCodes,
+  TkwfOperationKind,
   TkwfHttpClient,
   TkwfHttpRequest,
   TkwfHttpResponse,
@@ -745,6 +746,135 @@ export class FixtureQb extends QueryBuilderBase<FixtureEntity> {
   newInstance(): QueryBuilderBase<FixtureEntity> {
     return new FixtureQb(this.context, this.resolverField, this.defaultFields);
   }
+}
+
+// ── Events / retry fixture models (v4.10.172 suite v2) ──
+
+export class EventParseCase {
+  readonly name: string;
+  readonly raw: Object | null;
+  readonly expected: Array<WireObject>;
+
+  constructor(name: string, raw: Object | null, expected: Array<WireObject>) {
+    this.name = name;
+    this.raw = raw;
+    this.expected = expected;
+  }
+}
+
+export class EventBusCase {
+  readonly name: string;
+  readonly eventName: string;
+  readonly events: Array<Object | null>;
+  readonly expectedThrowingCalls: number;
+  readonly expectedRecordingCalls: number;
+
+  constructor(
+    name: string,
+    eventName: string,
+    events: Array<Object | null>,
+    expectedThrowingCalls: number,
+    expectedRecordingCalls: number,
+  ) {
+    this.name = name;
+    this.eventName = eventName;
+    this.events = events;
+    this.expectedThrowingCalls = expectedThrowingCalls;
+    this.expectedRecordingCalls = expectedRecordingCalls;
+  }
+}
+
+export class EventsVectors {
+  readonly parseCases: Array<EventParseCase>;
+  readonly busCases: Array<EventBusCase>;
+
+  constructor(parseCases: Array<EventParseCase>, busCases: Array<EventBusCase>) {
+    this.parseCases = parseCases;
+    this.busCases = busCases;
+  }
+}
+
+export function parseEventsVectors(root: WireObject): EventsVectors {
+  const events = decodeWireObject(root['events'], 'events');
+  const parseCases: Array<EventParseCase> = [];
+  const rawParseCases = readFixtureList(events['parseCases'], 'events.parseCases');
+  for (const item of rawParseCases) {
+    const map = decodeWireObject(item, 'events.parseCases[]');
+    const rawValue = map['raw'];
+    const expected: Array<WireObject> = [];
+    const rawExpected = readFixtureList(map['expected'], 'events.expected');
+    for (const expectedItem of rawExpected) {
+      expected.push(decodeWireObject(expectedItem, 'events.expected[]'));
+    }
+    parseCases.push(new EventParseCase(
+      readString(map['name'], 'events.parseCases.name'),
+      rawValue === undefined ? null : rawValue,
+      expected,
+    ));
+  }
+  const busCases: Array<EventBusCase> = [];
+  const rawBusCases = readFixtureList(events['busCases'], 'events.busCases');
+  for (const item of rawBusCases) {
+    const map = decodeWireObject(item, 'events.busCases[]');
+    busCases.push(new EventBusCase(
+      readString(map['name'], 'events.busCases.name'),
+      readString(map['eventName'], 'events.busCases.eventName'),
+      readFixtureList(map['events'], 'events.busCases.events'),
+      readInt(map['expectedThrowingCalls'], 'events.busCases.expectedThrowingCalls'),
+      readInt(map['expectedRecordingCalls'], 'events.busCases.expectedRecordingCalls'),
+    ));
+  }
+  return new EventsVectors(parseCases, busCases);
+}
+
+export class RetryCase {
+  readonly name: string;
+  readonly code: string;
+  readonly kind: TkwfOperationKind;
+  readonly variables: WireObject | null;
+  readonly retryMutations: boolean;
+  readonly expected: boolean;
+
+  constructor(
+    name: string,
+    code: string,
+    kind: TkwfOperationKind,
+    variables: WireObject | null,
+    retryMutations: boolean,
+    expected: boolean,
+  ) {
+    this.name = name;
+    this.code = code;
+    this.kind = kind;
+    this.variables = variables;
+    this.retryMutations = retryMutations;
+    this.expected = expected;
+  }
+}
+
+export function parseRetryVectors(root: WireObject): Array<RetryCase> {
+  const out: Array<RetryCase> = [];
+  const list = readFixtureList(root['retry'], 'retry');
+  for (const item of list) {
+    const map = decodeWireObject(item, 'retry[]');
+    const rawVariables = map['variables'];
+    const variables = rawVariables === null || rawVariables === undefined
+      ? null
+      : decodeWireObject(rawVariables, 'retry.variables');
+    const kindValue = readString(map['kind'], 'retry.kind');
+    const kind = kindValue === 'mutation'
+      ? TkwfOperationKind.Mutation
+      : TkwfOperationKind.Query;
+    out.push(new RetryCase(
+      readString(map['name'], 'retry.name'),
+      readString(map['code'], 'retry.code'),
+      kind,
+      variables,
+      readFixtureBoolean(map['retryMutations'], 'retry.retryMutations'),
+      readFixtureBoolean(map['expected'], 'retry.expected'),
+    ));
+  }
+  return out;
 }
 
 export function newFixtureError(): DomainClientError {

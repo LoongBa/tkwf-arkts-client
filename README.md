@@ -2,7 +2,7 @@
 
 TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化，非对外期）。公开仓：<https://github.com/LoongBa/tkwf-arkts-client>。
 
-**相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.6）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
+**相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.7）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
 
 - `tkwf_sdk/` — 手写运行时 HAR（21 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
 - `examples/merchant_app/` — 正式示例 App（GraphQL-only）；`entry/src/main/ets/contract/` 下 9 个契约文件由 `tkwf-tsclient` 的 ArkTS emitter 从共享 IR 生成。
@@ -24,7 +24,7 @@ tkwf-arkts-client/
 │  └─ scalar-vectors.json
 ├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
 ├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
-├─ tkwf_sdk/                       运行时 HAR（version 0.1.0；不含测试/页面）
+├─ tkwf_sdk/                       运行时 HAR（version 0.2.0；不含测试/页面）
 │  ├─ Index.ets                    唯一公共 barrel（显式 export）
 │  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
 │  └─ src/main/ets/
@@ -106,7 +106,7 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
-- `hvigorw test`：**Tests run: 99, Failure: 0, Error: 0, Pass: 99, Ignore: 0**（CrossSdkFixture 42 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+- `hvigorw test`：**Tests run: 122, Failure: 0, Error: 0, Pass: 122, Ignore: 0**（CrossSdkFixture 65 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
 
 ## CI（公开仓）
 
@@ -122,6 +122,13 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 HarmonyOS 工具链/设备，仍在本地或专用 runner 验证（见上节与 C-30）。
 
 `synchronize fixtures`：修改 `fixtures/*.json` 后在本仓根执行 `node sync-fixtures.mjs`（生成 rawfile 副本与 `fixture_embedded.ets` 本地回退）。
+
+## v4.10.172（Dart/TS/ArkTS 一致性套件 v2）
+
+- `cross-sdk-vectors.json` 升 **`fixtureVersion: 2`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：新增 `events`（parse 6 + bus 2 向量；data 缺失/null 归一 `{}`、空事件名 emit no-op、handler 异常隔离/退订）与 `retry`（13 条统一决策矩阵）；三端 runner 断言版本。
+- `tkwf_sdk` HAR **0.2.0**：`events.ets` 解析缺省/null `data` 归一为空 JSON 对象 `{}`（旧为 `null`；`RpcEventData.data` 类型仍为 `Object | null`）；空事件名 `emit` 保持 no-op；重试排除集与 TS/Dart 统一为 `RATE_LIMITED/INVALID_ARGUMENT/CANCELLED/TIMEOUT`（优先于显式 `retryOn`）；PKCE 拒绝采样三端一致。
+- 开放业务码（消费方 `tkwf-codegen.json.errorCodes` 非空时）：`manifest.ets` 生成 `TkwfContractErrorCodes`（lowerCamel 静态只读 + `all`，code ASCII 升序）并由 `Index.ets` 导出；无声明时不输出、既有 9 文件产物字节不变；`extract` 严格校验 SCREAMING_SNAKE/≤128/唯一/不得复用框架或客户端规范码并校验源 `error-codes.json` 内部重复，派生名/保留字/固定成员（`all`/`serverCodeMap` 与 Function·Object 内置成员 `constructor/prototype/name/length/caller/arguments` 等）/顶层名冲突 fail-loud；消费方开放码生成物由 `tkwf-tsclient` 测试以严格 `tsc` 编译验证。
+- 生成器版本串保持 `tkwf_arkts_codegen v0.1.0`（溯源由 `schemaHash`/`contractHash` 承担，ADR157）；契约 `--check`、导出名对拍（152）、fixture 同步与编码门禁保持。
 
 ## 已知边界（不承诺）
 

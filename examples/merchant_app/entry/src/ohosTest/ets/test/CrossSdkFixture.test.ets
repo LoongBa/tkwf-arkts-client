@@ -6,8 +6,10 @@ import { describe, expect, it, Level } from '@ohos/hypium';
 import {
   DomainClientError,
   GraphQLTransport,
+  RpcEventData,
   TkwfContext,
   TkwfErrorCodes,
+  TkwfEventBus,
   TkwfOperationKind,
   TkwfPagedResponse,
   TkwfRequest,
@@ -16,11 +18,14 @@ import {
   TkwfTransportOptions,
   WireObject,
   decodeWireObject,
+  isOperationRetryable,
+  parseRpcEventEnvelope,
   readBigInt,
   resolveVariableType,
   toErrorCode,
 } from 'tkwf_sdk';
 import {
+  EventBusCase,
   ExpectedFirstPage,
   FakeHttpClient,
   FakeTransport,
@@ -38,13 +43,107 @@ import {
   filterForStep,
   fixtureRoot,
   mustNumber,
+  optionalNumber,
   parseErrorMappingVectors,
+  parseEventsVectors,
   parseQueryBuilderVectors,
+  parseRetryVectors,
   parseTransportVectors,
 } from '../support/FixtureSupport';
 
 export default function crossSdkFixtureTest(): void {
   const root = fixtureRoot('cross-sdk-vectors.json');
+
+  describe('cross-sdk fixture: version', () => {
+    it('fixtureVersion is 2', Level.LEVEL1, () => {
+      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(2);
+    });
+  });
+
+  describe('cross-sdk fixture: events', () => {
+    const vectors = parseEventsVectors(root);
+    for (const vector of vectors.parseCases) {
+      it(vector.name, Level.LEVEL1, () => {
+        const parsed = parseRpcEventEnvelope(vector.raw);
+        const actual: Array<WireObject> = [];
+        for (const event of parsed) {
+          actual.push(eventSnapshotForFixture(event));
+        }
+        expect(actual).assertDeepEquals(vector.expected);
+      });
+    }
+    for (const vector of vectors.busCases) {
+      it(vector.name, Level.LEVEL1, () => {
+        const parsed = parseRpcEventEnvelope(envelopeForBusCase(vector));
+        const bus = new TkwfEventBus();
+        let throwingCalls = 0;
+        let recordingCalls = 0;
+        const unsubscribeThrowing = bus.on(vector.eventName, (_event: RpcEventData): void => {
+          throwingCalls++;
+          throw new Error('expected handler failure');
+        });
+        const unsubscribeRecording = bus.on(vector.eventName, (_event: RpcEventData): void => {
+          recordingCalls++;
+        });
+        for (const event of parsed) {
+          bus.emit(event);
+        }
+        expect(throwingCalls).assertEqual(vector.expectedThrowingCalls);
+        expect(recordingCalls).assertEqual(vector.expectedRecordingCalls);
+        unsubscribeThrowing();
+        unsubscribeRecording();
+        for (const event of parsed) {
+          bus.emit(event);
+        }
+        expect(throwingCalls).assertEqual(vector.expectedThrowingCalls);
+        expect(recordingCalls).assertEqual(vector.expectedRecordingCalls);
+      });
+    }
+  });
+
+  describe('cross-sdk fixture: retry', () => {
+    const vectors = parseRetryVectors(root);
+    for (const vector of vectors) {
+      it(vector.name, Level.LEVEL1, () => {
+        const error = new DomainClientError('fixture', vector.code);
+        const actual = isOperationRetryable(
+          error,
+          vector.kind,
+          vector.variables,
+          vector.retryMutations,
+          null,
+        );
+        expect(actual).assertEqual(vector.expected);
+      });
+    }
+    it('ArkTS call-level idempotencyKey participates when variables have no key', Level.LEVEL1, () => {
+      const error = new DomainClientError('fixture', 'NETWORK_ERROR');
+      const allowed = isOperationRetryable(
+        error,
+        TkwfOperationKind.Mutation,
+        null,
+        true,
+        'call-key',
+      );
+      expect(allowed).assertTrue();
+      const blank = isOperationRetryable(
+        error,
+        TkwfOperationKind.Mutation,
+        null,
+        true,
+        '   ',
+      );
+      expect(blank).assertFalse();
+      const variablesKey = isOperationRetryable(
+        error,
+        TkwfOperationKind.Mutation,
+        { 'idempotency_key': 'var-key' },
+        true,
+        null,
+      );
+      expect(variablesKey).assertTrue();
+    });
+  });
 
   describe('cross-sdk fixture: errorMappings', () => {
     const vectors = parseErrorMappingVectors(root);
@@ -164,6 +263,28 @@ export default function crossSdkFixtureTest(): void {
       });
     }
   });
+}
+
+function eventSnapshotForFixture(event: RpcEventData): WireObject {
+  const snapshot: WireObject = {
+    'name': event.name,
+    'type': event.type,
+    'data': event.data,
+    'timestamp': event.timestamp,
+  };
+  if (event.triggeredBy !== null) {
+    snapshot['triggeredBy'] = event.triggeredBy;
+  }
+  if (event.correlationId !== null) {
+    snapshot['correlationId'] = event.correlationId;
+  }
+  return snapshot;
+}
+
+function envelopeForBusCase(vector: EventBusCase): WireObject {
+  const envelope: WireObject = {};
+  envelope['events'] = vector.events;
+  return envelope;
 }
 
 class TransportRun {

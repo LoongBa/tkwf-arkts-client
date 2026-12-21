@@ -83,7 +83,10 @@ export function parseRpcEventEnvelope(
       continue;
     }
     const rawData = event['data'];
-    const data: Object | null = rawData === undefined ? null : rawData;
+    const emptyData: WireObject = {};
+    // v4.10.172: missing/null data normalizes to an empty object, matching TS/Dart.
+    const data: Object | null =
+      rawData === undefined || rawData === null ? emptyData : rawData;
     const rawTriggeredBy = event['triggeredBy'];
     const triggeredBy = typeof rawTriggeredBy === 'string' ? rawTriggeredBy : null;
     const rawCorrelationId = event['correlationId'];
