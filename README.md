@@ -2,12 +2,14 @@
 
 TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化，非对外期）。
 
+**相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.5）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
+
 - `tkwf_sdk/` — 手写运行时 HAR（21 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
 - `examples/merchant_app/` — 正式示例 App（GraphQL-only）；`entry/src/main/ets/contract/` 下 9 个契约文件由 `tkwf-tsclient` 的 ArkTS emitter 从共享 IR 生成。
 - `contracts/merchant/` — merchant 示例契约源（`schema.graphql` / `api-contract.json` / `tkwf-codegen.json`）。
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
-- `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 `tkwf-dart-client` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（26 条，Dart/TS 按 D07E §8.3 同步）。
+- `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（26 条，Dart/TS 按 D07E §8.3 同步）。
 
 ## 目录结构
 
