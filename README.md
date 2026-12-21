@@ -106,7 +106,7 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
-- `hvigorw test`：**Tests run: 122, Failure: 0, Error: 0, Pass: 122, Ignore: 0**（CrossSdkFixture 65 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+- `hvigorw test`：**Tests run: 144, Failure: 0, Error: 0, Pass: 144, Ignore: 0**（CrossSdkFixture 87 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
 
 ## CI（公开仓）
 
@@ -129,6 +129,12 @@ DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 
 - `tkwf_sdk` HAR **0.2.0**：`events.ets` 解析缺省/null `data` 归一为空 JSON 对象 `{}`（旧为 `null`；`RpcEventData.data` 类型仍为 `Object | null`）；空事件名 `emit` 保持 no-op；重试排除集与 TS/Dart 统一为 `RATE_LIMITED/INVALID_ARGUMENT/CANCELLED/TIMEOUT`（优先于显式 `retryOn`）；PKCE 拒绝采样三端一致。
 - 开放业务码（消费方 `tkwf-codegen.json.errorCodes` 非空时）：`manifest.ets` 生成 `TkwfContractErrorCodes`（lowerCamel 静态只读 + `all`，code ASCII 升序）并由 `Index.ets` 导出；无声明时不输出、既有 9 文件产物字节不变；`extract` 严格校验 SCREAMING_SNAKE/≤128/唯一/不得复用框架或客户端规范码并校验源 `error-codes.json` 内部重复，派生名/保留字/固定成员（`all`/`serverCodeMap` 与 Function·Object 内置成员 `constructor/prototype/name/length/caller/arguments` 等）/顶层名冲突 fail-loud；消费方开放码生成物由 `tkwf-tsclient` 测试以严格 `tsc` 编译验证。
 - 生成器版本串保持 `tkwf_arkts_codegen v0.1.0`（溯源由 `schemaHash`/`contractHash` 承担，ADR157）；契约 `--check`、导出名对拍（152）、fixture 同步与编码门禁保持。
+
+## v4.10.173（统一 CallOptions；ArkTS 为语义基线）
+
+- `cross-sdk-vectors.json` 升 **`fixtureVersion: 3`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：新增 `callOptions`（timeout 校验/租户三态/取消与超时 first-wins/退避期间超时或取消向量）与 `retry` 的 direct `idempotencyKey` 向量；rawfile/`fixture_embedded.ets` 已同步。
+- `tkwf_sdk` **0.2.0 保持不 bump**（`tkwf_sdk/src` 零改动；本迭代仅测试/fixture/README 变更）；`TkwfCallOptions` 既有的 `timeoutMs`/`cancelToken`/`tenantId`/`idempotencyKey` 语义经共享 fixture 补齐回归。
+- 新增 `CountingCancelToken` 清理断言（成功/超时后 `onCancel` 活动监听归零）；`hvigorw test` **144/144**、契约三条 `--check` 与导出名 152 仍通过。
 
 ## 已知边界（不承诺）
 

@@ -7,6 +7,8 @@ import {
   DomainClientError,
   GraphQLTransport,
   RpcEventData,
+  TkwfCallOptions,
+  TkwfCancelToken,
   TkwfContext,
   TkwfErrorCodes,
   TkwfEventBus,
@@ -25,6 +27,7 @@ import {
   toErrorCode,
 } from 'tkwf_sdk';
 import {
+  CancelAwareHttpClient,
   EventBusCase,
   ExpectedFirstPage,
   FakeHttpClient,
@@ -44,6 +47,7 @@ import {
   fixtureRoot,
   mustNumber,
   optionalNumber,
+  parseCallOptionsVectors,
   parseErrorMappingVectors,
   parseEventsVectors,
   parseQueryBuilderVectors,
@@ -55,8 +59,8 @@ export default function crossSdkFixtureTest(): void {
   const root = fixtureRoot('cross-sdk-vectors.json');
 
   describe('cross-sdk fixture: version', () => {
-    it('fixtureVersion is 2', Level.LEVEL1, () => {
-      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(2);
+    it('fixtureVersion is 3', Level.LEVEL1, () => {
+      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(3);
     });
   });
 
@@ -111,7 +115,7 @@ export default function crossSdkFixtureTest(): void {
           vector.kind,
           vector.variables,
           vector.retryMutations,
-          null,
+          vector.idempotencyKey,
         );
         expect(actual).assertEqual(vector.expected);
       });
@@ -263,6 +267,181 @@ export default function crossSdkFixtureTest(): void {
       });
     }
   });
+
+  describe('cross-sdk fixture: callOptions', () => {
+    const vectors = parseCallOptionsVectors(root);
+
+    for (const vector of vectors.timeoutValidation) {
+      it(vector.name, Level.LEVEL1, async () => {
+        const client = new FakeHttpClient();
+        client.enqueue(ScriptedHttpResponse.ok('{"data":{"ping":true}}'));
+        const opts = new TkwfTransportOptions('http://localhost/graphql');
+        opts.httpClient = client;
+        opts.retry = new TkwfRetryConfig(1, 0, 0, 0, null, false);
+        const context = new TkwfContext(new FixtureDelegate(new GraphQLTransport(opts)));
+        let token: TkwfCancelToken | null = null;
+        if (vector.preCancelled) {
+          token = new TkwfCancelToken();
+          token.cancel();
+        }
+        const callOptions = buildCallOptions(vector.timeoutMs, token, null, null);
+        if (vector.expectedCode === null) {
+          await context.executeRequest(
+            new TkwfRequest('ping', TkwfOperationKind.Query),
+            callOptions,
+          );
+          expect(client.sent.length).assertEqual(1);
+        } else {
+          await expectDomainError(async (): Promise<Object | null> => {
+            await context.executeRequest(
+              new TkwfRequest('ping', TkwfOperationKind.Query),
+              callOptions,
+            );
+            return null;
+          }, vector.expectedCode);
+          expect(client.sent.length).assertEqual(0);
+        }
+      });
+    }
+
+    for (const vector of vectors.tenantResolution) {
+      it(vector.name, Level.LEVEL1, async () => {
+        const client = new FakeHttpClient();
+        client.enqueue(ScriptedHttpResponse.ok('{"data":{"ping":true}}'));
+        const opts = new TkwfTransportOptions('http://localhost/graphql');
+        opts.httpClient = client;
+        opts.retry = new TkwfRetryConfig(1, 0, 0, 0, null, false);
+        opts.tenantId = vector.hostTenantId;
+        if (vector.providerConfigured) {
+          opts.tenantIdProvider = (): string | null => vector.providerResult;
+        }
+        const context = new TkwfContext(new FixtureDelegate(new GraphQLTransport(opts)));
+        const callOptions = buildCallOptions(
+          null,
+          null,
+          vector.callMode,
+          vector.callValue,
+        );
+        await context.executeRequest(
+          new TkwfRequest('ping', TkwfOperationKind.Query),
+          callOptions,
+        );
+        const headers = client.sent[0].headers;
+        const actual: string | null = Object.keys(headers).indexOf('X-Tenant-Id') >= 0
+          ? headers['X-Tenant-Id']
+          : null;
+        expect(actual).assertEqual(vector.expected);
+      });
+    }
+
+    for (const vector of vectors.timeoutAndCancel) {
+      it(vector.name, Level.LEVEL1, async () => {
+        const backoff = vector.mode.endsWith('-backoff');
+        const cancels = vector.mode.startsWith('cancel');
+        const client = new CancelAwareHttpClient(backoff);
+        const opts = new TkwfTransportOptions('http://localhost/graphql');
+        opts.httpClient = client;
+        opts.retry = new TkwfRetryConfig(3, 1000, 10000, 0, null, false);
+        const context = new TkwfContext(new FixtureDelegate(new GraphQLTransport(opts)));
+        let token: TkwfCancelToken | null = null;
+        if (cancels) {
+          token = new TkwfCancelToken();
+          const tokenLocal: TkwfCancelToken = token;
+          const reason = vector.cancelReason === null ? 'cancelled' : vector.cancelReason;
+          const delay = vector.cancelAfterMs === null ? 0 : vector.cancelAfterMs;
+          setTimeout((): void => {
+            tokenLocal.cancel(reason);
+          }, delay);
+        }
+        const callOptions = buildCallOptions(vector.timeoutMs, token, null, null);
+        await expectDomainError(async (): Promise<Object | null> => {
+          await context.executeRequest(
+            new TkwfRequest('ping', TkwfOperationKind.Query),
+            callOptions,
+          );
+          return null;
+        }, vector.expectedCode);
+        expect(client.calls).assertEqual(vector.expectedCalls);
+      });
+    }
+
+    it('cleans up caller cancellation listeners after success and timeout', Level.LEVEL1, async () => {
+      const client = new FakeHttpClient();
+      client.enqueue(ScriptedHttpResponse.ok('{"data":{"ping":true}}'));
+      const opts = new TkwfTransportOptions('http://localhost/graphql');
+      opts.httpClient = client;
+      opts.retry = new TkwfRetryConfig(1, 0, 0, 0, null, false);
+      const context = new TkwfContext(new FixtureDelegate(new GraphQLTransport(opts)));
+      const token = new CountingCancelToken();
+      await context.executeRequest(
+        new TkwfRequest('ping', TkwfOperationKind.Query),
+        buildCallOptions(1000, token, null, null),
+      );
+      expect(token.activeListeners).assertEqual(0);
+      token.cancel();
+      expect(token.activeListeners).assertEqual(0);
+
+      const timeoutClient = new CancelAwareHttpClient(false);
+      const timeoutOpts = new TkwfTransportOptions('http://localhost/graphql');
+      timeoutOpts.httpClient = timeoutClient;
+      timeoutOpts.retry = new TkwfRetryConfig(1, 0, 0, 0, null, false);
+      const timeoutContext = new TkwfContext(
+        new FixtureDelegate(new GraphQLTransport(timeoutOpts)),
+      );
+      const timeoutToken = new CountingCancelToken();
+      await expectDomainError(async (): Promise<Object | null> => {
+        await timeoutContext.executeRequest(
+          new TkwfRequest('ping', TkwfOperationKind.Query),
+          buildCallOptions(20, timeoutToken, null, null),
+        );
+        return null;
+      }, TkwfErrorCodes.timeout);
+      expect(timeoutToken.activeListeners).assertEqual(0);
+    });
+  });
+}
+
+function buildCallOptions(
+  timeoutMs: number | null,
+  cancelToken: TkwfCancelToken | null,
+  tenantMode: string | null,
+  tenantValue: string | null,
+): TkwfCallOptions {
+  const options: TkwfCallOptions = {};
+  if (timeoutMs !== null) {
+    options.timeoutMs = timeoutMs;
+  }
+  if (cancelToken !== null) {
+    options.cancelToken = cancelToken;
+  }
+  if (tenantMode === 'suppress') {
+    options.tenantId = null;
+  } else if (tenantMode === 'specific') {
+    options.tenantId = tenantValue;
+  }
+  return options;
+}
+
+class CountingCancelToken extends TkwfCancelToken {
+  activeListeners: number = 0;
+
+  onCancel(listener: () => void): () => void {
+    if (this.cancelled) {
+      return super.onCancel(listener);
+    }
+    this.activeListeners++;
+    const base = super.onCancel(listener);
+    let active = true;
+    const wrapped = (): void => {
+      if (!active) {
+        return;
+      }
+      active = false;
+      this.activeListeners--;
+      base();
+    };
+    return wrapped;
+  }
 }
 
 function eventSnapshotForFixture(event: RpcEventData): WireObject {

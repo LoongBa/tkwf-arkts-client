@@ -10,6 +10,7 @@ import {
   QueryBuilderBase,
   TkwfAuthCredentials,
   TkwfCancelToken,
+  cancellationError,
   TkwfContext,
   TkwfContextDelegate,
   TkwfErrorCodes,
@@ -832,6 +833,7 @@ export class RetryCase {
   readonly code: string;
   readonly kind: TkwfOperationKind;
   readonly variables: WireObject | null;
+  readonly idempotencyKey: string | null;
   readonly retryMutations: boolean;
   readonly expected: boolean;
 
@@ -840,6 +842,7 @@ export class RetryCase {
     code: string,
     kind: TkwfOperationKind,
     variables: WireObject | null,
+    idempotencyKey: string | null,
     retryMutations: boolean,
     expected: boolean,
   ) {
@@ -847,6 +850,7 @@ export class RetryCase {
     this.code = code;
     this.kind = kind;
     this.variables = variables;
+    this.idempotencyKey = idempotencyKey;
     this.retryMutations = retryMutations;
     this.expected = expected;
   }
@@ -870,11 +874,182 @@ export function parseRetryVectors(root: WireObject): Array<RetryCase> {
       readString(map['code'], 'retry.code'),
       kind,
       variables,
+      optionalString(map['idempotencyKey']),
       readFixtureBoolean(map['retryMutations'], 'retry.retryMutations'),
       readFixtureBoolean(map['expected'], 'retry.expected'),
     ));
   }
   return out;
+}
+
+// ── v4.10.173 CallOptions vectors ──
+
+export class TimeoutValidationCase {
+  readonly name: string;
+  readonly timeoutMs: number;
+  readonly preCancelled: boolean;
+  readonly expectedCode: string | null;
+
+  constructor(
+    name: string,
+    timeoutMs: number,
+    preCancelled: boolean,
+    expectedCode: string | null,
+  ) {
+    this.name = name;
+    this.timeoutMs = timeoutMs;
+    this.preCancelled = preCancelled;
+    this.expectedCode = expectedCode;
+  }
+}
+
+export class TenantResolutionCase {
+  readonly name: string;
+  readonly hostTenantId: string | null;
+  readonly providerConfigured: boolean;
+  readonly providerResult: string | null;
+  readonly callMode: string;
+  readonly callValue: string | null;
+  readonly expected: string | null;
+
+  constructor(
+    name: string,
+    hostTenantId: string | null,
+    providerConfigured: boolean,
+    providerResult: string | null,
+    callMode: string,
+    callValue: string | null,
+    expected: string | null,
+  ) {
+    this.name = name;
+    this.hostTenantId = hostTenantId;
+    this.providerConfigured = providerConfigured;
+    this.providerResult = providerResult;
+    this.callMode = callMode;
+    this.callValue = callValue;
+    this.expected = expected;
+  }
+}
+
+export class TimeoutAndCancelCase {
+  readonly name: string;
+  readonly mode: string;
+  readonly timeoutMs: number;
+  readonly cancelAfterMs: number | null;
+  readonly cancelReason: string | null;
+  readonly expectedCode: string;
+  readonly expectedCalls: number;
+
+  constructor(
+    name: string,
+    mode: string,
+    timeoutMs: number,
+    cancelAfterMs: number | null,
+    cancelReason: string | null,
+    expectedCode: string,
+    expectedCalls: number,
+  ) {
+    this.name = name;
+    this.mode = mode;
+    this.timeoutMs = timeoutMs;
+    this.cancelAfterMs = cancelAfterMs;
+    this.cancelReason = cancelReason;
+    this.expectedCode = expectedCode;
+    this.expectedCalls = expectedCalls;
+  }
+}
+
+export class CallOptionsVectors {
+  readonly timeoutValidation: Array<TimeoutValidationCase>;
+  readonly tenantResolution: Array<TenantResolutionCase>;
+  readonly timeoutAndCancel: Array<TimeoutAndCancelCase>;
+
+  constructor(
+    timeoutValidation: Array<TimeoutValidationCase>,
+    tenantResolution: Array<TenantResolutionCase>,
+    timeoutAndCancel: Array<TimeoutAndCancelCase>,
+  ) {
+    this.timeoutValidation = timeoutValidation;
+    this.tenantResolution = tenantResolution;
+    this.timeoutAndCancel = timeoutAndCancel;
+  }
+}
+
+export function parseCallOptionsVectors(root: WireObject): CallOptionsVectors {
+  const rawCallOptions = root['callOptions'];
+  if (rawCallOptions === null || rawCallOptions === undefined) {
+    return new CallOptionsVectors([], [], []);
+  }
+  const callOptions = decodeWireObject(rawCallOptions, 'callOptions');
+  const timeoutValidation: Array<TimeoutValidationCase> = [];
+  for (const item of readFixtureList(callOptions['timeoutValidation'], 'callOptions.timeoutValidation')) {
+    const map = decodeWireObject(item, 'callOptions.timeoutValidation[]');
+    timeoutValidation.push(new TimeoutValidationCase(
+      readString(map['name'], 'timeoutValidation.name'),
+      readInt(map['timeoutMs'], 'timeoutValidation.timeoutMs'),
+      readFixtureBoolean(map['preCancelled'] === undefined ? false : map['preCancelled'], 'timeoutValidation.preCancelled'),
+      optionalString(map['expectedCode']),
+    ));
+  }
+  const tenantResolution: Array<TenantResolutionCase> = [];
+  for (const item of readFixtureList(callOptions['tenantResolution'], 'callOptions.tenantResolution')) {
+    const map = decodeWireObject(item, 'callOptions.tenantResolution[]');
+    const call = decodeWireObject(map['call'], 'tenantResolution.call');
+    tenantResolution.push(new TenantResolutionCase(
+      readString(map['name'], 'tenantResolution.name'),
+      optionalString(map['hostTenantId']),
+      readFixtureBoolean(map['providerConfigured'], 'tenantResolution.providerConfigured'),
+      optionalString(map['providerResult']),
+      readString(call['mode'], 'tenantResolution.call.mode'),
+      optionalString(call['value']),
+      optionalString(map['expected']),
+    ));
+  }
+  const timeoutAndCancel: Array<TimeoutAndCancelCase> = [];
+  for (const item of readFixtureList(callOptions['timeoutAndCancel'], 'callOptions.timeoutAndCancel')) {
+    const map = decodeWireObject(item, 'callOptions.timeoutAndCancel[]');
+    timeoutAndCancel.push(new TimeoutAndCancelCase(
+      readString(map['name'], 'timeoutAndCancel.name'),
+      readString(map['mode'], 'timeoutAndCancel.mode'),
+      readInt(map['timeoutMs'], 'timeoutAndCancel.timeoutMs'),
+      optionalNumber(map['cancelAfterMs']),
+      optionalString(map['cancelReason']),
+      readString(map['expectedCode'], 'timeoutAndCancel.expectedCode'),
+      readInt(map['expectedCalls'], 'timeoutAndCancel.expectedCalls'),
+    ));
+  }
+  return new CallOptionsVectors(timeoutValidation, tenantResolution, timeoutAndCancel);
+}
+
+/** Cancel-aware fake client for timeout/cancel/backoff vectors. */
+export class CancelAwareHttpClient implements TkwfHttpClient {
+  readonly backoff: boolean;
+  calls: number = 0;
+
+  constructor(backoff: boolean) {
+    this.backoff = backoff;
+  }
+
+  send(
+    _request: TkwfHttpRequest,
+    cancelToken: TkwfCancelToken | null,
+  ): Promise<TkwfHttpResponse> {
+    this.calls++;
+    if (this.backoff) {
+      return Promise.resolve(new TkwfHttpResponse(503, {}, '{}'));
+    }
+    return new Promise<TkwfHttpResponse>((_resolve, reject) => {
+      if (cancelToken !== null) {
+        cancelToken.onCancel(() => {
+          reject(cancellationError(cancelToken));
+        });
+      }
+    });
+  }
+
+  async close(): Promise<void> {
+    // nothing to release
+  }
 }
 
 export function newFixtureError(): DomainClientError {
