@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  contract-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tkwf-arkts-client
+        uses: actions/checkout@v4
+        with:
+          path: tkwf-arkts-client
+
+      - name: Checkout tkwf-tsclient (shared extractor / emitter CLI)
+        uses: actions/checkout@v4
+        with:
+          repository: LoongBa/tkwf-tsclient
+          path: tkwf-tsclient
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build tkwf-contract CLI
+        working-directory: tkwf-tsclient
+        run: |
+          npm ci
+          npm run build
+          test -f dist/cli/tkwf-contract.js
+
+      - name: Check contract IR and generated artifacts for drift
+        working-directory: tkwf-arkts-client
+        run: |
+          CLI=../tkwf-tsclient/dist/cli/tkwf-contract.js
+          node "$CLI" extract \
+            --schema contracts/merchant/schema.graphql \
+            --api-contract contracts/merchant/api-contract.json \
+            --error-codes contracts/error-codes.json \
+            --config contracts/merchant/tkwf-codegen.json \
+            --domain merchant \
+            --out fixtures/merchant-contract.ir.json \
+            --check
+          node "$CLI" emit-arkts \
+            --ir fixtures/merchant-contract.ir.json \
+            --out examples/merchant_app/entry/src/main/ets/contract \
+            --check
+          node "$CLI" emit-arkts-error-codes \
+            --error-codes contracts/error-codes.json \
+            --out tkwf_sdk/src/main/ets/generated/server_error_codes.ets \
+            --check
+
+      - name: Check SDK export-name fixture against tkwf-tsclient
+        working-directory: tkwf-arkts-client
+        run: node scripts/sync-sdk-exports.mjs --check
+
+      - name: Verify fixture sync and encoding (UTF-8 no BOM, LF)
+        working-directory: tkwf-arkts-client
+        run: |
+          node sync-fixtures.mjs
+          git diff --exit-code -- \
+            examples/merchant_app/entry/src/main/resources/rawfile \
+            examples/merchant_app/entry/src/ohosTest/ets/support/fixture_embedded.ets
+          node -e '
+          const { execFileSync } = require("node:child_process");
+          const fs = require("node:fs");
+          const files = execFileSync("git", ["ls-files"], { encoding: "utf8" }).trim().split("\n");
+          const bad = [];
+          for (const file of files) {
+            const buf = fs.readFileSync(file);
+            if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+              bad.push("BOM: " + file);
+            }
+            if (buf.toString("utf8").includes("\r\n")) {
+              bad.push("CRLF: " + file);
+            }
+          }
+          if (bad.length > 0) {
+            console.error(bad.join("\n"));
+            process.exit(1);
+          }
+          console.log("encoding OK (" + files.length + " files)");
+          '

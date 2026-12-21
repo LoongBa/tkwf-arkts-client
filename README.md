@@ -1,8 +1,8 @@
 # tkwf-arkts-client
 
-TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化，非对外期）。
+TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化，非对外期）。公开仓：<https://github.com/LoongBa/tkwf-arkts-client>。
 
-**相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.5）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
+**相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.6）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
 
 - `tkwf_sdk/` — 手写运行时 HAR（21 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
 - `examples/merchant_app/` — 正式示例 App（GraphQL-only）；`entry/src/main/ets/contract/` 下 9 个契约文件由 `tkwf-tsclient` 的 ArkTS emitter 从共享 IR 生成。
@@ -108,6 +108,19 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
 - `hvigorw test`：**Tests run: 99, Failure: 0, Error: 0, Pass: 99, Ignore: 0**（CrossSdkFixture 42 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
 
+## CI（公开仓）
+
+`.github/workflows/ci.yml` 在 ubuntu runner 上做无 DevEco 的契约门禁：
+
+- 检出 `LoongBa/tkwf-tsclient` 并构建 `tkwf-contract` CLI（Node 24）；
+- `extract --check`（契约三件套 + 配置 → `fixtures/merchant-contract.ir.json` 逐字节一致）；
+- `emit-arkts --check`（9 个契约文件与 IR 一致、拒绝多余 `.ets`）；
+- `emit-arkts-error-codes --check`（`server_error_codes.ets` 与 `contracts/error-codes.json` 一致）；
+- `scripts/sync-sdk-exports.mjs --check`（SDK 导出名与 `tkwf-tsclient` fixture 对拍）；
+- `node sync-fixtures.mjs` 后检查 rawfile/`fixture_embedded.ets` 无差异，以及全仓 UTF-8 无 BOM / LF 编码门禁。
+
+DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 HarmonyOS 工具链/设备，仍在本地或专用 runner 验证（见上节与 C-30）。
+
 `synchronize fixtures`：修改 `fixtures/*.json` 后在本仓根执行 `node sync-fixtures.mjs`（生成 rawfile 副本与 `fixture_embedded.ets` 本地回退）。
 
 ## 已知边界（不承诺）
@@ -118,5 +131,5 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 - **错误码 `serverCodeMap`**：`clientOnly` 条目（如 `NETWORK_ERROR`）保留静态常量与 `all`，但不进 `serverCodeMap`（与 Dart/TS 对齐）。
 - **跨端差异**：`Long`/`Decimal` 查询操作符在 ArkTS 为精确 `LongFieldOperators`（bigint）/`DecimalFieldOperators`（string），TS 端沿用 `operatorFamily` 五类粗分（`number` 家族）；`TIMEOUT` 等重试排除差异见 `_TKWF/docs/D07E` §8.3 与 `docs/G07G`。
 - **真机/模拟器验证待办（C-30）**：`AssetSessionStorage` 真实读写（`24000002`/`24000003`）、`PreferencesStorage`、`HarmonyHttpClient` 生命周期与网络错误码、PBKDF2/HMAC 真机结果与主线程耗时、U7 真机复核、`onDeviceTest` 仪器测试、示例页真机走查（本机无设备/模拟器镜像，`hdc list targets` 为空）。
-- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Any/JSON` 若含超出安全整数的整数会被 `PARSE_AS_BIGINT` 解析成 `bigint` 并被 `readAnyJson/encodeAnyJson` 拒绝（`INVALID_ARGUMENT`），服务端应避免在 `Any` 中放超大整数或改用字符串；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出；GitHub 远端/CI 待用户认证后创建（当前仅本地 git 提交）。
+- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Any/JSON` 若含超出安全整数的整数会被 `PARSE_AS_BIGINT` 解析成 `bigint` 并被 `readAnyJson/encodeAnyJson` 拒绝（`INVALID_ARGUMENT`），服务端应避免在 `Any` 中放超大整数或改用字符串；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出。DevEco 编译与真机仪器测试（`onDeviceTest`）不在 ubuntu CI 范围（C-30），CI 只覆盖契约漂移/导出名对拍/fixture/编码门禁。
 - **迁移**：原样本 `_TKWF/docs/samples/arkts-sdk/` 代码已迁移到本仓（路径映射见 `_TKWF/docs/samples/arkts-sdk/README.md`）。
