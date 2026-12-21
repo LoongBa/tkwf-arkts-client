@@ -1,0 +1,118 @@
+scalar Any
+scalar DateTime
+scalar Decimal
+scalar LocalDate
+scalar Long
+
+enum StoreStatusEnum {
+  ACTIVE
+  CLOSED
+}
+
+enum SortEnumType {
+  ASC
+  DESC
+}
+
+type Error {
+  code: String
+  message: String
+}
+
+type PageInfoDto {
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+type StoreInfoDto {
+  isFromPersistentSource: Boolean!
+  id: Long!
+  merchantUId: String!
+  name: String!
+  type: String
+  status: StoreStatusEnum!
+  salesAmount: Decimal!
+  orderCount: Int!
+  openedAt: DateTime!
+  bizDate: LocalDate!
+  remark: String
+  metadata: Any
+  tags: [String!]!
+  labels: [String]
+  lastError: Error
+}
+
+type StoreListResponseDto {
+  totalCount: Int!
+  nodes: [StoreInfoDto!]!
+  pageInfo: PageInfoDto
+}
+
+type StoreRankingView {
+  id: Long!
+  bizDate: LocalDate!
+  storeUid: String!
+  storeName: String!
+  salesAmount: Decimal!
+  orderCount: Long!
+  isFromPersistentSource: Boolean!
+}
+
+type StoreRankingViewConnection {
+  totalCount: Int!
+  nodes: [StoreRankingView!]!
+  pageInfo: PageInfoDto!
+}
+
+type StoreRankingViewAggregate {
+  count: Int!
+  totalSalesAmount: Decimal!
+}
+
+input StringOperationFilterInput {
+  eq: String
+  in: [String!]
+}
+
+input StoreRankingViewFilterInput {
+  and: [StoreRankingViewFilterInput!]
+  or: [StoreRankingViewFilterInput!]
+  storeName: StringOperationFilterInput
+}
+
+input StoreRankingViewSortInput {
+  id: SortEnumType
+}
+
+type Query {
+  listStores(
+    page: Int!
+    pageSize: Int!
+    name: String
+    isMainStore: Boolean
+  ): StoreListResponseDto!
+  store(storeId: Long!): StoreInfoDto!
+  storeRankingView(
+    first: Int
+    after: String
+    where: StoreRankingViewFilterInput
+    order: [StoreRankingViewSortInput!]
+  ): StoreRankingViewConnection!
+  storeRankingView_aggregate(
+    first: Int
+    where: StoreRankingViewFilterInput
+  ): StoreRankingViewAggregate!
+}
+
+type Mutation {
+  createStore(
+    name: String!
+    status: StoreStatusEnum
+    salesAmount: Decimal
+    openedAt: DateTime
+    bizDate: LocalDate
+    remark: String
+    metadata: Any
+    tags: [String!]
+  ): StoreInfoDto!
+}

@@ -1,0 +1,8 @@
+{
+  "modelVersion": "26.0.0",
+  "description": "TKWF ArkTS SDK best-practice sample app (GraphQL-only, merchant example)",
+  "dependencies": {},
+  "devDependencies": {
+    "@ohos/hypium": "1.0.21"
+  }
+}

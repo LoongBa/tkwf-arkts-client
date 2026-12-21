@@ -1,0 +1,9 @@
+{
+  "name": "tkwf_sdk",
+  "version": "0.1.0",
+  "description": "TKWF ArkTS data-layer SDK (GraphQL-only HAR runtime; generated error codes + IR-generated contracts)",
+  "main": "Index.ets",
+  "author": "TKWF",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

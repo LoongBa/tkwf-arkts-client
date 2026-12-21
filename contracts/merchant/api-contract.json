@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 2,
+  "sourceHash": "sha256:sample-merchant-v1",
+  "domain": "merchant",
+  "controllers": [
+    {
+      "name": "StoreInfoController",
+      "moduleKey": "",
+      "moduleDefaultPrefix": "",
+      "methods": [
+        {
+          "name": "ListStores",
+          "graphqlField": "listStores",
+          "isExposed": true,
+          "exposeGraphQL": true,
+          "apiType": "Query",
+          "restMethod": "",
+          "restRoute": "",
+          "parameterBindings": []
+        },
+        {
+          "name": "CreateStore",
+          "graphqlField": "createStore",
+          "isExposed": true,
+          "exposeGraphQL": true,
+          "apiType": "Mutation",
+          "restMethod": "",
+          "restRoute": "",
+          "parameterBindings": []
+        },
+        {
+          "name": "Store",
+          "graphqlField": "store",
+          "isExposed": true,
+          "exposeGraphQL": true,
+          "apiType": "Query",
+          "restMethod": "",
+          "restRoute": "",
+          "parameterBindings": []
+        },
+        {
+          "name": "StoreRankingViewAggregate",
+          "graphqlField": "storeRankingView_aggregate",
+          "isExposed": true,
+          "exposeGraphQL": true,
+          "apiType": "Query",
+          "restMethod": "",
+          "restRoute": "",
+          "parameterBindings": []
+        }
+      ]
+    }
+  ]
+}

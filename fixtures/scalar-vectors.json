@@ -1,0 +1,177 @@
+{
+  "vectorVersion": 1,
+  "description": "ArkTS scalar boundary vectors proposed to be merged into cross-sdk-vectors.json so Dart / TS / ArkTS emitters and runtimes share one source. Long -> bigint, Decimal -> exact string, DateTime/LocalDate -> validated ISO text, Any -> validated JSON value (finite numbers, depth <= 64, no bigint).",
+  "bigInt": [
+    {
+      "name": "safe integer widens to bigint",
+      "json": "{\"value\":42}",
+      "expected": "42",
+      "reject": false
+    },
+    {
+      "name": "max safe integer widens to bigint",
+      "json": "{\"value\":9007199254740991}",
+      "expected": "9007199254740991",
+      "reject": false
+    },
+    {
+      "name": "2^53 parses as bigint via PARSE_AS_BIGINT",
+      "json": "{\"value\":9007199254740992}",
+      "expected": "9007199254740992",
+      "reject": false
+    },
+    {
+      "name": "long id beyond 2^53-1 keeps precision",
+      "json": "{\"value\":9007199254740993}",
+      "expected": "9007199254740993",
+      "reject": false
+    },
+    {
+      "name": "negative long beyond safe range keeps precision",
+      "json": "{\"value\":-9223372036854775808}",
+      "expected": "-9223372036854775808",
+      "reject": false
+    },
+    {
+      "name": "bigint value accepted directly",
+      "value": "9223372036854775807",
+      "valueKind": "bigint",
+      "expected": "9223372036854775807",
+      "reject": false
+    },
+    {
+      "name": "fractional JSON number rejected for Long",
+      "json": "{\"value\":1.5}",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "string rejected for Long",
+      "json": "{\"value\":\"42\"}",
+      "expected": null,
+      "reject": true
+    }
+  ],
+  "decimal": [
+    {
+      "name": "decimal string preserved verbatim",
+      "wire": "123456789012345678901234567890.123456789",
+      "expected": "123456789012345678901234567890.123456789",
+      "reject": false
+    },
+    {
+      "name": "decimal string trimmed",
+      "wire": " 12.50 ",
+      "expected": "12.50",
+      "reject": false
+    },
+    {
+      "name": "json number normalised to string",
+      "wire": 12.5,
+      "expected": "12.5",
+      "reject": false
+    },
+    {
+      "name": "exponent decimal accepted",
+      "wire": "1.23e-4",
+      "expected": "1.23e-4",
+      "reject": false
+    },
+    {
+      "name": "non numeric string rejected",
+      "wire": "abc",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "boolean rejected",
+      "wire": true,
+      "expected": null,
+      "reject": true
+    }
+  ],
+  "dateTime": [
+    {
+      "name": "utc with millis accepted",
+      "wire": "2026-01-01T00:00:00.000Z",
+      "expected": "2026-01-01T00:00:00.000Z",
+      "reject": false
+    },
+    {
+      "name": "offset accepted",
+      "wire": "2026-01-01T08:00:00+08:00",
+      "expected": "2026-01-01T08:00:00+08:00",
+      "reject": false
+    },
+    {
+      "name": "date only rejected for DateTime",
+      "wire": "2026-01-01",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "invalid calendar date rejected",
+      "wire": "2026-02-30T00:00:00Z",
+      "expected": null,
+      "reject": true
+    }
+  ],
+  "localDate": [
+    {
+      "name": "leap day accepted",
+      "wire": "2024-02-29",
+      "expected": "2024-02-29",
+      "reject": false
+    },
+    {
+      "name": "non leap year feb 29 rejected",
+      "wire": "2023-02-29",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "month 13 rejected",
+      "wire": "2024-13-01",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "datetime text rejected",
+      "wire": "2024-02-29T00:00:00Z",
+      "expected": null,
+      "reject": true
+    }
+  ],
+  "any": [
+    {
+      "name": "nested object and array accepted",
+      "wire": {
+        "a": 1,
+        "b": [
+          true,
+          null,
+          "x"
+        ],
+        "c": {
+          "d": 2.5
+        }
+      },
+      "reject": false
+    },
+    {
+      "name": "null accepted",
+      "wire": null,
+      "reject": false
+    },
+    {
+      "name": "non finite number rejected",
+      "wireKind": "nonFiniteNumber",
+      "reject": true
+    },
+    {
+      "name": "bigint rejected in Any",
+      "wireKind": "bigint",
+      "reject": true
+    }
+  ]
+}

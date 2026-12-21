@@ -1,0 +1,120 @@
+# tkwf-arkts-client
+
+TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化，非对外期）。
+
+- `tkwf_sdk/` — 手写运行时 HAR（21 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
+- `examples/merchant_app/` — 正式示例 App（GraphQL-only）；`entry/src/main/ets/contract/` 下 9 个契约文件由 `tkwf-tsclient` 的 ArkTS emitter 从共享 IR 生成。
+- `contracts/merchant/` — merchant 示例契约源（`schema.graphql` / `api-contract.json` / `tkwf-codegen.json`）。
+- `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
+- `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
+- `fixtures/cross-sdk-vectors.json` / `scalar-vectors.json` — 共享夹具（与 `tkwf-dart-client` 字节一致）。
+
+## 目录结构
+
+```text
+tkwf-arkts-client/
+├─ contracts/
+│  ├─ error-codes.json
+│  └─ merchant/{schema.graphql,api-contract.json,tkwf-codegen.json}
+├─ fixtures/
+│  ├─ merchant-contract.ir.json
+│  ├─ cross-sdk-vectors.json
+│  └─ scalar-vectors.json
+├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
+├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
+├─ tkwf_sdk/                       运行时 HAR（version 0.1.0；不含测试/页面）
+│  ├─ Index.ets                    唯一公共 barrel（显式 export）
+│  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
+│  └─ src/main/ets/
+│     ├─ generated/server_error_codes.ets   ← emit-arkts-error-codes 生成
+│     └─ runtime/*.ets                      21 个运行时文件
+└─ examples/merchant_app/          示例 App（Stage 模型）
+   ├─ AppScope/、build-profile.json5、oh-package.json5、hvigor/
+   └─ entry/
+      ├─ build-profile.json5（targets: default + ohosTest）
+      ├─ oh-package.json5（依赖本地 HAR `file:../../../tkwf_sdk`）
+      ├─ src/main/ets/contract/*.ets         ← emit-arkts 生成 9 文件（入库，--check 门禁）
+      ├─ src/main/ets/{entryability,pages}
+      ├─ src/main/resources/rawfile/*.json   ← sync-fixtures.mjs 生成
+      ├─ src/test/List.test.ets              本地单测入口（hvigorw test）
+      └─ src/ohosTest/
+         ├─ module.json5                     ohosTest 外壳（hvigor CLI 必需）
+         └─ ets/{support/*,test/*.test.ets}  4 套件：CrossSdkFixture / ScalarBoundary / HostAndSession / GeneratedContract
+```
+
+## 代码生成（只消费共享 IR）
+
+生成器在 `tkwf-tsclient`（`tkwf-contract` CLI）。先在该仓构建：
+
+```powershell
+cd ..\tkwf-tsclient
+npm run build
+```
+
+然后在本仓根目录执行（PowerShell）：
+
+```powershell
+$cli = "..\tkwf-tsclient\dist\cli\tkwf-contract.js"
+
+# 1. 三件套 + config -> 共享 IR（入库 fixtures/merchant-contract.ir.json）
+node $cli extract `
+  --schema contracts/merchant/schema.graphql `
+  --api-contract contracts/merchant/api-contract.json `
+  --error-codes contracts/error-codes.json `
+  --config contracts/merchant/tkwf-codegen.json `
+  --domain merchant --out fixtures/merchant-contract.ir.json
+
+# 2. IR -> 9 个契约文件（examples/merchant_app/entry/src/main/ets/contract）
+node $cli emit-arkts --ir fixtures/merchant-contract.ir.json --out examples/merchant_app/entry/src/main/ets/contract
+
+# 3. error-codes.json -> 运行时错误码常量
+node $cli emit-arkts-error-codes --error-codes contracts/error-codes.json --out tkwf_sdk/src/main/ets/generated/server_error_codes.ets
+
+# 漂移门禁（CI/提交前，逐字节比较）
+node $cli extract --schema contracts/merchant/schema.graphql --api-contract contracts/merchant/api-contract.json --error-codes contracts/error-codes.json --config contracts/merchant/tkwf-codegen.json --domain merchant --out fixtures/merchant-contract.ir.json --check
+node $cli emit-arkts --ir fixtures/merchant-contract.ir.json --out examples/merchant_app/entry/src/main/ets/contract --check
+node $cli emit-arkts-error-codes --error-codes contracts/error-codes.json --out tkwf_sdk/src/main/ets/generated/server_error_codes.ets --check
+```
+
+- 生成物只依赖 `tkwf_sdk` 公共 barrel `Index.ets`（及同目录生成文件）；禁止手改，改契约源后重新生成。
+- 契约源覆盖保留字/规范化/类型改名编译实证：`Error → ErrorModel`、`StoreInfoDto.type_`、`StringOperationFilterInput.in_`、`storeRankingView_aggregate → storeRankingViewAggregate`（见 `GeneratedContract.test.ets`）。
+- `tkwf_sdk/Index.ets` 导出名与 `tkwf-tsclient/src/codegen/emit-arkts.ts` 的 `TKWFSDK_EXPORTED_NAMES` 通过 fixture 对拍：
+
+```powershell
+node scripts/sync-sdk-exports.mjs --check   # 默认对比 ..\tkwf-tsclient\test-fixtures\arkts\tkwf-sdk-exports.json
+node scripts/sync-sdk-exports.mjs           # 重新生成该 fixture（需两仓并排）
+```
+
+`emit-arkts` / `emit-arkts-error-codes` 不接受 `--config`；所有 config 已由 `extract` 写入 IR（单一事实源）。`--check` 比较期望 9 文件的逐字节内容，并拒绝多余 `.ets`；写入模式仅清理带 `GENERATED — DO NOT EDIT. generator=tkwf_arkts_codegen` 标记的过期文件，外来 `.ets` 保留并报错退出。
+
+## 本地验证（DevEco Studio 26.0.0 自带 CLI）
+
+前提：DevEco Studio 26.0.0.865（hvigor 6.26.9 / ohpm 26.0.0.630 / node 24.14.1）；`DEVECO_SDK_HOME=F:\_Dev\DevEcoStudio\sdk`，并将 `tools\node`、`tools\ohpm\bin`、`tools\hvigor\bin` 加入 `PATH`。
+
+```powershell
+cd examples\merchant_app
+ohpm install --all
+hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
+hvigorw assembleHap --mode module -p product=default -p module=entry@ohosTest -p buildMode=debug --no-daemon
+hvigorw test --mode module -p module=entry@default -p product=default -p buildMode=debug --no-daemon
+```
+
+查看结果：`examples/merchant_app/entry/.test/default/intermediates/test/coverage_data/test_result.txt` 中的 `Tests run:` 行。
+
+当前本地验证结果（2026-12-22）：
+- `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
+- `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告，另加 `FixtureSupport.ets` 1 处）。
+- `hvigorw test`：**Tests run: 99, Failure: 0, Error: 0, Pass: 99, Ignore: 0**（CrossSdkFixture 42 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+
+`synchronize fixtures`：修改 `fixtures/*.json` 后在本仓根执行 `node sync-fixtures.mjs`（生成 rawfile 副本与 `fixture_embedded.ets` 本地回退）。
+
+## 已知边界（不承诺）
+
+- **首切片 GraphQL-only**：REST/外部 IdP/上传/多通道事件未实现且 fail-loud（P2 能力补齐）；`tkwf_sdk` 不依赖 UI/页面，无 `Use<T>()`/Proxy/Zone；调用上下文显式 `TkwfCallOptions` 末参。
+- **ArkTS emitter 不支持构造（生成期 fatal）**：union、interface、`implements`、`@OneOf`、嵌套列表（深度 > 1）、非字符串/空/重复枚举成员、无映射标量、input/output 类型错位、queryable 实体缺失/字段错配、`toEntity`/`toDto`/`applyToEntity` 出现在 queryable、未知 `config.scalars` token、Args/服务/顶层名冲突等；详见 D07E 与 `v4.10.170` 方案 F1–F12。
+- **`callOperationWithEncoder`**：服务参数编码失败归一为 `DomainClientError(INVALID_ARGUMENT)`（`Invalid "<field>" arguments: ...`）并经 `dispatchError`；解码失败由 `callOperation` 归一（`Invalid "<field>" response: ...`）。
+- **错误码 `serverCodeMap`**：`clientOnly` 条目（如 `NETWORK_ERROR`）保留静态常量与 `all`，但不进 `serverCodeMap`（与 Dart/TS 对齐）。
+- **跨端差异**：`Long`/`Decimal` 查询操作符在 ArkTS 为精确 `LongFieldOperators`（bigint）/`DecimalFieldOperators`（string），TS 端沿用 `operatorFamily` 五类粗分（`number` 家族）；`TIMEOUT` 等重试排除差异见 `_TKWF/docs/D07E` §8.3 与 `docs/G07G`。
+- **真机/模拟器验证待办（C-30）**：`AssetSessionStorage` 真实读写（`24000002`/`24000003`）、`PreferencesStorage`、`HarmonyHttpClient` 生命周期与网络错误码、PBKDF2/HMAC 真机结果与主线程耗时、U7 真机复核、`onDeviceTest` 仪器测试、示例页真机走查（本机无设备/模拟器镜像，`hdc list targets` 为空）。
+- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出；GitHub 远端/CI 待用户认证后创建（当前仅本地 git 提交）。
+- **迁移**：原样本 `_TKWF/docs/samples/arkts-sdk/` 代码已迁移到本仓（路径映射见 `_TKWF/docs/samples/arkts-sdk/README.md`）。

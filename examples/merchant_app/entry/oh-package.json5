@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "TKWF ArkTS sample entry module",
+  "main": "",
+  "author": "TKWF",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "tkwf_sdk": "file:../../../tkwf_sdk"
+  }
+}

@@ -1,0 +1,740 @@
+{
+  "irSchemaVersion": 1,
+  "schemaVersion": 1,
+  "contractHash": "sha256:75c131aa33b55bf40edf8bbd7398a0091740481158a97e34790526ca20639b64",
+  "schemaHash": "sha256:6f933f00a73ebbbd6f1ff8c4fcaa6bc04311267ac2fc1035b0fad43ef1eb9e30",
+  "domain": "merchant",
+  "exposureStatus": {
+    "storeRankingView": "unexposed"
+  },
+  "operations": [
+    {
+      "field": "listStores",
+      "kind": "query",
+      "service": "StoreInfo",
+      "controller": "StoreInfoController",
+      "args": [
+        {
+          "name": "page",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "variableType": "Int!"
+        },
+        {
+          "name": "pageSize",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "variableType": "Int!"
+        },
+        {
+          "name": "name",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "String"
+        },
+        {
+          "name": "isMainStore",
+          "gqlType": "Boolean",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "Boolean"
+        }
+      ],
+      "returnType": "StoreListResponseDto",
+      "returnIsList": false,
+      "returnIsNonNull": true,
+      "selection": "totalCount nodes { isFromPersistentSource id merchantUId name type status salesAmount orderCount openedAt bizDate remark metadata tags labels lastError { code message } } pageInfo { endCursor hasNextPage }",
+      "variableTypes": {
+        "page": "Int!",
+        "pageSize": "Int!",
+        "name": "String",
+        "isMainStore": "Boolean"
+      }
+    },
+    {
+      "field": "store",
+      "kind": "query",
+      "service": "StoreInfo",
+      "controller": "StoreInfoController",
+      "args": [
+        {
+          "name": "storeId",
+          "gqlType": "Long",
+          "isNonNull": true,
+          "isList": false,
+          "variableType": "Long!"
+        }
+      ],
+      "returnType": "StoreInfoDto",
+      "returnIsList": false,
+      "returnIsNonNull": true,
+      "selection": "isFromPersistentSource id merchantUId name type status salesAmount orderCount openedAt bizDate remark metadata tags labels lastError { code message }",
+      "variableTypes": {
+        "storeId": "Long!"
+      }
+    },
+    {
+      "field": "storeRankingView_aggregate",
+      "kind": "query",
+      "service": "StoreInfo",
+      "controller": "StoreInfoController",
+      "args": [
+        {
+          "name": "first",
+          "gqlType": "Int",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "Int"
+        },
+        {
+          "name": "where",
+          "gqlType": "StoreRankingViewFilterInput",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "StoreRankingViewFilterInput"
+        }
+      ],
+      "returnType": "StoreRankingViewAggregate",
+      "returnIsList": false,
+      "returnIsNonNull": true,
+      "selection": "count totalSalesAmount",
+      "variableTypes": {
+        "first": "Int",
+        "where": "StoreRankingViewFilterInput"
+      }
+    },
+    {
+      "field": "createStore",
+      "kind": "mutation",
+      "service": "StoreInfo",
+      "controller": "StoreInfoController",
+      "args": [
+        {
+          "name": "name",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": false,
+          "variableType": "String!"
+        },
+        {
+          "name": "status",
+          "gqlType": "StoreStatusEnum",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "StoreStatusEnum"
+        },
+        {
+          "name": "salesAmount",
+          "gqlType": "Decimal",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "Decimal"
+        },
+        {
+          "name": "openedAt",
+          "gqlType": "DateTime",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "DateTime"
+        },
+        {
+          "name": "bizDate",
+          "gqlType": "LocalDate",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "LocalDate"
+        },
+        {
+          "name": "remark",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "String"
+        },
+        {
+          "name": "metadata",
+          "gqlType": "Any",
+          "isNonNull": false,
+          "isList": false,
+          "variableType": "Any"
+        },
+        {
+          "name": "tags",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": true,
+          "listElemNonNull": true,
+          "variableType": "[String!]"
+        }
+      ],
+      "returnType": "StoreInfoDto",
+      "returnIsList": false,
+      "returnIsNonNull": true,
+      "selection": "isFromPersistentSource id merchantUId name type status salesAmount orderCount openedAt bizDate remark metadata tags labels lastError { code message }",
+      "variableTypes": {
+        "name": "String!",
+        "status": "StoreStatusEnum",
+        "salesAmount": "Decimal",
+        "openedAt": "DateTime",
+        "bizDate": "LocalDate",
+        "remark": "String",
+        "metadata": "Any",
+        "tags": "[String!]"
+      }
+    }
+  ],
+  "types": [
+    {
+      "name": "Error",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "code",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "message",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        }
+      ]
+    },
+    {
+      "name": "PageInfoDto",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "endCursor",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "hasNextPage",
+          "gqlType": "Boolean",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        }
+      ]
+    },
+    {
+      "name": "StoreInfoDto",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "isFromPersistentSource",
+          "gqlType": "Boolean",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "id",
+          "gqlType": "Long",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "merchantUId",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "name",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "type",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "status",
+          "gqlType": "StoreStatusEnum",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": false
+        },
+        {
+          "name": "salesAmount",
+          "gqlType": "Decimal",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "orderCount",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "openedAt",
+          "gqlType": "DateTime",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "bizDate",
+          "gqlType": "LocalDate",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "remark",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "metadata",
+          "gqlType": "Any",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": false
+        },
+        {
+          "name": "tags",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": true
+        },
+        {
+          "name": "labels",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": true,
+          "isScalar": true
+        },
+        {
+          "name": "lastError",
+          "gqlType": "Error",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": false
+        }
+      ]
+    },
+    {
+      "name": "StoreListResponseDto",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "totalCount",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "nodes",
+          "gqlType": "StoreInfoDto",
+          "isNonNull": true,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": false
+        },
+        {
+          "name": "pageInfo",
+          "gqlType": "PageInfoDto",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": false
+        }
+      ]
+    },
+    {
+      "name": "StoreRankingView",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "id",
+          "gqlType": "Long",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "bizDate",
+          "gqlType": "LocalDate",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "storeUid",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "storeName",
+          "gqlType": "String",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "salesAmount",
+          "gqlType": "Decimal",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "orderCount",
+          "gqlType": "Long",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "isFromPersistentSource",
+          "gqlType": "Boolean",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        }
+      ]
+    },
+    {
+      "name": "StoreRankingViewConnection",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "totalCount",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "nodes",
+          "gqlType": "StoreRankingView",
+          "isNonNull": true,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": false
+        },
+        {
+          "name": "pageInfo",
+          "gqlType": "PageInfoDto",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": false
+        }
+      ]
+    },
+    {
+      "name": "StoreRankingViewAggregate",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "count",
+          "gqlType": "Int",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "totalSalesAmount",
+          "gqlType": "Decimal",
+          "isNonNull": true,
+          "isList": false,
+          "isScalar": true
+        }
+      ]
+    },
+    {
+      "name": "StringOperationFilterInput",
+      "kind": "input",
+      "fields": [
+        {
+          "name": "eq",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": true
+        },
+        {
+          "name": "in",
+          "gqlType": "String",
+          "isNonNull": false,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": true
+        }
+      ]
+    },
+    {
+      "name": "StoreRankingViewFilterInput",
+      "kind": "input",
+      "fields": [
+        {
+          "name": "and",
+          "gqlType": "StoreRankingViewFilterInput",
+          "isNonNull": false,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": false
+        },
+        {
+          "name": "or",
+          "gqlType": "StoreRankingViewFilterInput",
+          "isNonNull": false,
+          "isList": true,
+          "listElemNonNull": true,
+          "isScalar": false
+        },
+        {
+          "name": "storeName",
+          "gqlType": "StringOperationFilterInput",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": false
+        }
+      ]
+    },
+    {
+      "name": "StoreRankingViewSortInput",
+      "kind": "input",
+      "fields": [
+        {
+          "name": "id",
+          "gqlType": "SortEnumType",
+          "isNonNull": false,
+          "isList": false,
+          "isScalar": false
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "StoreStatusEnum",
+      "values": [
+        "ACTIVE",
+        "CLOSED"
+      ]
+    },
+    {
+      "name": "SortEnumType",
+      "values": [
+        "ASC",
+        "DESC"
+      ]
+    }
+  ],
+  "queryableEntities": [
+    {
+      "name": "StoreRankingView",
+      "resolverField": "storeRankingView",
+      "defaultFields": [
+        "id",
+        "bizDate",
+        "storeUid",
+        "storeName",
+        "salesAmount",
+        "orderCount",
+        "isFromPersistentSource"
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "gqlType": "Long",
+          "operatorFamily": "number"
+        },
+        {
+          "name": "bizDate",
+          "gqlType": "LocalDate",
+          "operatorFamily": "date"
+        },
+        {
+          "name": "storeUid",
+          "gqlType": "String",
+          "operatorFamily": "string"
+        },
+        {
+          "name": "storeName",
+          "gqlType": "String",
+          "operatorFamily": "string"
+        },
+        {
+          "name": "salesAmount",
+          "gqlType": "Decimal",
+          "operatorFamily": "number"
+        },
+        {
+          "name": "orderCount",
+          "gqlType": "Long",
+          "operatorFamily": "number"
+        },
+        {
+          "name": "isFromPersistentSource",
+          "gqlType": "Boolean",
+          "operatorFamily": "boolean"
+        }
+      ]
+    }
+  ],
+  "errorCodes": [
+    {
+      "name": "AuthRequired",
+      "code": "AUTH_REQUIRED",
+      "category": "auth",
+      "description": "需要认证：未登录或会话已过期，客户端应跳转登录。",
+      "defaultHandling": "redirectLogin"
+    },
+    {
+      "name": "AuthFailed",
+      "code": "AUTH_FAILED",
+      "category": "auth",
+      "description": "登录过程失败：用户名或密码错误 / 登录被拒。",
+      "defaultHandling": "notifyLoginFailed"
+    },
+    {
+      "name": "Forbidden",
+      "code": "FORBIDDEN",
+      "category": "auth",
+      "description": "权限不足：已认证但无操作权限。",
+      "defaultHandling": "deny"
+    },
+    {
+      "name": "NotFound",
+      "code": "NOT_FOUND",
+      "category": "business",
+      "description": "请求的资源不存在。",
+      "defaultHandling": "showMessage"
+    },
+    {
+      "name": "ValidationError",
+      "code": "VALIDATION_ERROR",
+      "category": "business",
+      "description": "参数校验失败。",
+      "defaultHandling": "showValidation"
+    },
+    {
+      "name": "Conflict",
+      "code": "CONFLICT",
+      "category": "business",
+      "description": "业务冲突（如重复创建）。",
+      "defaultHandling": "notifyConflict"
+    },
+    {
+      "name": "DomainError",
+      "code": "DOMAIN_ERROR",
+      "category": "business",
+      "description": "通用业务逻辑错误。",
+      "defaultHandling": "showMessage"
+    },
+    {
+      "name": "InternalError",
+      "code": "INTERNAL_ERROR",
+      "category": "system",
+      "description": "未预期的服务器内部错误。",
+      "defaultHandling": "retryLater"
+    },
+    {
+      "name": "NetworkError",
+      "code": "NETWORK_ERROR",
+      "category": "system",
+      "description": "网络连接失败（仅客户端使用）。",
+      "defaultHandling": "retryLater",
+      "clientOnly": true
+    },
+    {
+      "name": "DomainInitError",
+      "code": "DOMAIN_INIT_ERROR",
+      "category": "system",
+      "description": "框架初始化失败。",
+      "defaultHandling": "contactSupport"
+    },
+    {
+      "name": "SystemSetupRequired",
+      "code": "SYSTEM_SETUP_REQUIRED",
+      "category": "system",
+      "description": "系统尚未完成业务配置（SystemSetupRequiredException）。",
+      "defaultHandling": "setupRequired"
+    },
+    {
+      "name": "InfrastructureOffline",
+      "code": "INFRASTRUCTURE_OFFLINE",
+      "category": "system",
+      "description": "基础设施不可用（InfrastructureInaccessibleException）。",
+      "defaultHandling": "retryLater"
+    },
+    {
+      "name": "RateLimited",
+      "code": "RATE_LIMITED",
+      "category": "rate-limit",
+      "description": "请求过于频繁（RateLimitedException）——按 Retry-After 延迟后重试。",
+      "defaultHandling": "backoff"
+    },
+    {
+      "name": "InvalidCredentials",
+      "code": "INVALID_CREDENTIALS",
+      "category": "auth",
+      "description": "凭据无效（InvalidCredentialsException）——令牌/票据等凭据本身不被接受。",
+      "defaultHandling": "notifyLoginFailed"
+    },
+    {
+      "name": "ServiceNotConfigured",
+      "code": "SERVICE_NOT_CONFIGURED",
+      "category": "upstream",
+      "description": "服务未配置（ServiceNotConfiguredException）——能力被调用但缺少配置/密钥/开关。",
+      "defaultHandling": "contactSupport"
+    },
+    {
+      "name": "UpstreamServiceError",
+      "code": "UPSTREAM_SERVICE_ERROR",
+      "category": "upstream",
+      "description": "上游服务故障（UpstreamServiceException）——下游依赖返回错误或超时。",
+      "defaultHandling": "retryLater"
+    }
+  ],
+  "manifest": {
+    "schemaVersion": 1,
+    "sourceHashes": {
+      "schema": "sha256:6f933f00a73ebbbd6f1ff8c4fcaa6bc04311267ac2fc1035b0fad43ef1eb9e30",
+      "apiContract": "sha256:eb3758f7312d37018bff994f16fa83ecdc8483ec28cf047bcd1942befec246a1",
+      "errorCodes": "sha256:5d7309c6f961afb040dd83e66974c154011cfe1a5a065de63298eb06ef038307",
+      "config": "sha256:9eb2fa52cfb36322a4886d7dea2f4998baffd946770d731ee64447cd9e6af267"
+    },
+    "operationCount": 4,
+    "typeCount": 10,
+    "enumCount": 2,
+    "queryableEntityCount": 1,
+    "errorCodeCount": 16,
+    "operationNames": [
+      "createStore",
+      "listStores",
+      "store",
+      "storeRankingView_aggregate"
+    ]
+  }
+}

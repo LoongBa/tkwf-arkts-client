@@ -1,0 +1,12 @@
+build/
+*.iml
+.idea/
+.omo/
+.opencode/
+oh_modules/
+oh-package-lock.json5
+.hvigor/
+.test/
+local.properties
+BuildProfile.ets
+
