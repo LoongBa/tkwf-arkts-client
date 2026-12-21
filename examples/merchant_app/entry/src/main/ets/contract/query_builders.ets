@@ -193,4 +193,3 @@ export class StoreRankingViewQueryBuilder extends QueryBuilderBase<StoreRankingV
     return this.executeCount(options);
   }
 }
-

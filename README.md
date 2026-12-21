@@ -7,7 +7,7 @@ TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化
 - `contracts/merchant/` — merchant 示例契约源（`schema.graphql` / `api-contract.json` / `tkwf-codegen.json`）。
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
-- `fixtures/cross-sdk-vectors.json` / `scalar-vectors.json` — 共享夹具（与 `tkwf-dart-client` 字节一致）。
+- `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 `tkwf-dart-client` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（26 条，Dart/TS 按 D07E §8.3 同步）。
 
 ## 目录结构
 
@@ -103,7 +103,7 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
-- `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告，另加 `FixtureSupport.ets` 1 处）。
+- `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
 - `hvigorw test`：**Tests run: 99, Failure: 0, Error: 0, Pass: 99, Ignore: 0**（CrossSdkFixture 42 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
 
 `synchronize fixtures`：修改 `fixtures/*.json` 后在本仓根执行 `node sync-fixtures.mjs`（生成 rawfile 副本与 `fixture_embedded.ets` 本地回退）。
@@ -116,5 +116,5 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 - **错误码 `serverCodeMap`**：`clientOnly` 条目（如 `NETWORK_ERROR`）保留静态常量与 `all`，但不进 `serverCodeMap`（与 Dart/TS 对齐）。
 - **跨端差异**：`Long`/`Decimal` 查询操作符在 ArkTS 为精确 `LongFieldOperators`（bigint）/`DecimalFieldOperators`（string），TS 端沿用 `operatorFamily` 五类粗分（`number` 家族）；`TIMEOUT` 等重试排除差异见 `_TKWF/docs/D07E` §8.3 与 `docs/G07G`。
 - **真机/模拟器验证待办（C-30）**：`AssetSessionStorage` 真实读写（`24000002`/`24000003`）、`PreferencesStorage`、`HarmonyHttpClient` 生命周期与网络错误码、PBKDF2/HMAC 真机结果与主线程耗时、U7 真机复核、`onDeviceTest` 仪器测试、示例页真机走查（本机无设备/模拟器镜像，`hdc list targets` 为空）。
-- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出；GitHub 远端/CI 待用户认证后创建（当前仅本地 git 提交）。
+- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Any/JSON` 若含超出安全整数的整数会被 `PARSE_AS_BIGINT` 解析成 `bigint` 并被 `readAnyJson/encodeAnyJson` 拒绝（`INVALID_ARGUMENT`），服务端应避免在 `Any` 中放超大整数或改用字符串；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出；GitHub 远端/CI 待用户认证后创建（当前仅本地 git 提交）。
 - **迁移**：原样本 `_TKWF/docs/samples/arkts-sdk/` 代码已迁移到本仓（路径映射见 `_TKWF/docs/samples/arkts-sdk/README.md`）。

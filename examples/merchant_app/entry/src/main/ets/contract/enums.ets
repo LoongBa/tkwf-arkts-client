@@ -64,4 +64,3 @@ export function storeStatusEnumToWire(value: StoreStatusEnum): string {
       throw new Error('Unsupported StoreStatusEnum value: ' + String(value));
   }
 }
-

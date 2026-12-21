@@ -49,4 +49,3 @@ export class TkwfContractManifest {
     'type:Error': 'ErrorModel',
   };
 }
-

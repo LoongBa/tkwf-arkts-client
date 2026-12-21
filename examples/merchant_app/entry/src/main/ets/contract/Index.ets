@@ -44,4 +44,3 @@ export {
 
 export { MerchantApi } from './api';
 export { TkwfContractManifest } from './manifest';
-

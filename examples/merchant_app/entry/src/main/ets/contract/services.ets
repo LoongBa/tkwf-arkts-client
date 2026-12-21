@@ -202,4 +202,3 @@ export class StoreInfoService extends TkwfService {
     );
   }
 }
-

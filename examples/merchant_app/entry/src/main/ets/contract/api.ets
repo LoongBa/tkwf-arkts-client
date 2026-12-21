@@ -29,4 +29,3 @@ export class MerchantApi {
     return new StoreRankingViewQueryBuilder(this.context);
   }
 }
-
