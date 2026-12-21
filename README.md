@@ -10,6 +10,7 @@ TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
 - `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（26 条，Dart/TS 按 D07E §8.3 同步）。
+- **v4.10.174**：`manifest.ets` 生成结构化 `TkwfContractManifest.restOperations: Record<string, TkwfRestOperationMeta>`（含生成接口 `TkwfRestBinding`/`TkwfRestOperationMeta`；IR `operations[].rest` 元数据；无 rest 为 `{}`；不改变 `Index.ets` 导出与 SDK 导出清单 152；`tkwf_sdk` 0.2.0 不变）。REST 运行期仍 fail-loud（P2；Dart 同步输出 `contract-manifest.json.restOperations`）。
 
 ## 目录结构
 

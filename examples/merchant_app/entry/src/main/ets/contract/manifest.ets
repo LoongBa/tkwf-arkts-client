@@ -2,6 +2,23 @@
 // contractHash=sha256:75c131aa33b55bf40edf8bbd7398a0091740481158a97e34790526ca20639b64 domain=merchant
 
 /** Contract manifest used by CI parity checks and consumer diagnostics. */
+export interface TkwfRestBinding {
+  name: string;
+  source: string;
+  wireName: string;
+  isBodyWrapper: boolean;
+}
+
+export interface TkwfRestOperationMeta {
+  method: string;
+  route: string;
+  moduleKey: string;
+  moduleDefaultPrefix: string;
+  subDomain?: string;
+  subDomainRoutePrefix?: string;
+  bindings: Array<TkwfRestBinding>;
+}
+
 export class TkwfContractManifest {
   static readonly irSchemaVersion: number = 1;
   static readonly schemaVersion: number = 1;
@@ -48,4 +65,5 @@ export class TkwfContractManifest {
     'operationMethod:storeRankingView_aggregate': 'storeRankingViewAggregate',
     'type:Error': 'ErrorModel',
   };
+  static readonly restOperations: Record<string, TkwfRestOperationMeta> = {};
 }
