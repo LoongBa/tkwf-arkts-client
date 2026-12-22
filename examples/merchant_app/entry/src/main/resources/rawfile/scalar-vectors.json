@@ -60,10 +60,10 @@
       "reject": false
     },
     {
-      "name": "decimal string trimmed",
+      "name": "decimal string with surrounding whitespace rejected (strict no-trim)",
       "wire": " 12.50 ",
-      "expected": "12.50",
-      "reject": false
+      "expected": null,
+      "reject": true
     },
     {
       "name": "integer json number rejected",

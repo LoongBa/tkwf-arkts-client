@@ -113,7 +113,7 @@ export default function generatedContractTest(): void {
       const args: CreateStoreArgs = {
         'name': 'New Store',
         'status': null,
-        'salesAmount': ' 88.50 ',
+        'salesAmount': '88.50',
         'openedAt': '2026-01-01T00:00:00Z',
         'remark': null,
         'metadata': null,
@@ -143,7 +143,8 @@ export default function generatedContractTest(): void {
       const delegate = new FixtureDelegate(transport);
       const context = new TkwfContext(delegate);
       const service = new StoreInfoService(context);
-      const badArgs: CreateStoreArgs = { 'name': 'X', 'salesAmount': 'not-a-decimal' };
+      // v4.10.181 (ADR163): 严格无 trim——生成服务对首尾空白 Decimal 入参 fail-loud INVALID_ARGUMENT
+      const badArgs: CreateStoreArgs = { 'name': 'X', 'salesAmount': ' 88.50 ' };
       const err = await expectDomainError((): Promise<StoreInfoDto> => {
         return service.createStore(badArgs);
       }, TkwfErrorCodes.invalidArgument);

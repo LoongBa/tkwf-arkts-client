@@ -294,8 +294,11 @@ export default function scalarBoundaryTest(): void {
       expect(thrown.message.indexOf('order.salesAmount') >= 0).assertTrue();
     });
 
-    it('readDecimal rejects JSON numbers/bigint and loose text (string only)', Level.LEVEL1, () => {
-      expect(readDecimal(' 12.50 ', 'd')).assertEqual('12.50');
+    it('readDecimal rejects JSON numbers/bigint, loose text and surrounding whitespace (string only)', Level.LEVEL1, () => {
+      expect(readDecimal('12.50', 'd')).assertEqual('12.50');
+      expectDecodeFailure((): void => {
+        readDecimal(' 12.50 ', 'd');
+      }, 'decimal whitespace');
       expectDecodeFailure((): void => {
         readDecimal(12.5, 'order.salesAmount');
       }, 'decimal number');
@@ -312,7 +315,10 @@ export default function scalarBoundaryTest(): void {
     });
 
     it('encoders validate input before sending', Level.LEVEL1, () => {
-      expect(encodeDecimal(' 12.50 ', 'd')).assertEqual('12.50');
+      expect(encodeDecimal('12.50', 'd')).assertEqual('12.50');
+      expectDecodeFailure((): void => {
+        encodeDecimal(' 12.50 ', 'd');
+      }, 'decimal whitespace');
       expect(encodeDateTime('2026-01-01T00:00:00Z', 'dt')).assertEqual('2026-01-01T00:00:00Z');
       expect(encodeLocalDate('2024-02-29', 'ld')).assertEqual('2024-02-29');
       expectDecodeFailure((): void => {

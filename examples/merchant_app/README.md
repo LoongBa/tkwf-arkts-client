@@ -70,7 +70,7 @@ static readonly endpoint: string = 'https://your-host/graphql';
 
 ## 已知限制（当前 SDK）
 
-1. **Decimal（v4.10.180 已修复）**：服务端 `TkwfDecimalType` 输出 JSON 字符串、输入 number/数字字符串；ArkTS `DecimalFieldOperators` 输出无引号字面量、`readDecimal` 严格仅收字符串；`salesAmount` 输入可在真实后端使用（示例置空逻辑保留为可选，不再受旧限制影响）。
+1. **Decimal（v4.10.180/181）**：服务端 `TkwfDecimalType` 输出 JSON 字符串、输入 number/数字字符串；ArkTS `DecimalFieldOperators` 输出无引号字面量、`readDecimal`/`encodeDecimal` 仅接受严格十进制字符串（**v4.10.181 起不 trim，首尾空白拒绝**——自由输入请调用方先 trim/校验）；`salesAmount` 输入可在真实后端使用（示例置空逻辑保留为可选）。Mock 精确识别（`/** @tkwf/decimal */` → `kind:"decimal"`，字段名启发式已删除）由 TS 1.7.0 + mock 1.7.0 同批重生成；SG3 DTO Decimal 集合属性 converter 需框架包 ≥ v4.10.181。
 2. **枚举过滤（已修复 v4.10.179）**：QueryBuilder 枚举字段输出无引号 GraphQL 枚举标识符（`status: { eq: Active }`），非法枚举名在 `where` 构造谓词时抛 `DomainClientError(INVALID_ARGUMENT)`；普通字符串仍加引号。示例页面暂未加入枚举过滤演示。
 3. **真机验证**：Asset Store Kit / Preferences / NetworkKit / PBKDF2 的真实行为与 `onDeviceTest` 仍需真机/模拟器（C-30）。
 

@@ -31,6 +31,10 @@ import {
   decodeWireObject,
 } from 'tkwf_sdk';
 import {
+  createCryptoCapabilityProbe,
+  CryptoCapabilityProbe,
+} from 'tkwf_sdk/src/main/ets/runtime/crypto';
+import {
   FakeTransport,
   captureSyncThrow,
   expectDomainError,
@@ -418,6 +422,51 @@ export default function hostAndSessionTest(): void {
       } finally {
         AuthCrypto.capabilityProbe = original;
       }
+    });
+
+    it('v4.10.181: createCryptoCapabilityProbe handles missing/throwing canIUse with warn-once and false gate', Level.LEVEL1, () => {
+      const missingWarnings: string[] = [];
+      const missingProbe: CryptoCapabilityProbe = createCryptoCapabilityProbe(
+        (): CryptoCapabilityProbe | undefined => undefined,
+        (message: string): void => {
+          missingWarnings.push(message);
+        },
+      );
+      expect(missingProbe('SystemCapability.Security.CryptoFramework')).assertTrue();
+      expect(missingProbe('SystemCapability.Security.CryptoFramework')).assertTrue();
+      expect(missingWarnings.length).assertEqual(1);
+      expect(missingWarnings[0].indexOf('SystemCapability.Security.CryptoFramework') >= 0).assertTrue();
+
+      const throwingWarnings: string[] = [];
+      const throwingProbe: CryptoCapabilityProbe = createCryptoCapabilityProbe(
+        (): CryptoCapabilityProbe | undefined => {
+          throw new Error('canIUse unavailable');
+        },
+        (message: string): void => {
+          throwingWarnings.push(message);
+        },
+      );
+      expect(throwingProbe('SystemCapability.Security.CryptoFramework')).assertTrue();
+      expect(throwingProbe('SystemCapability.Security.CryptoFramework')).assertTrue();
+      expect(throwingWarnings.length).assertEqual(1);
+      expect(throwingWarnings[0].indexOf('SystemCapability.Security.CryptoFramework') >= 0).assertTrue();
+
+      const falseProbe: CryptoCapabilityProbe = createCryptoCapabilityProbe(
+        (): CryptoCapabilityProbe | undefined => {
+          return (syscap: string): boolean => false;
+        },
+        (_message: string): void => {
+        },
+      );
+      expect(falseProbe('SystemCapability.Security.CryptoFramework')).assertFalse();
+      const trueProbe: CryptoCapabilityProbe = createCryptoCapabilityProbe(
+        (): CryptoCapabilityProbe | undefined => {
+          return (syscap: string): boolean => true;
+        },
+        (_message: string): void => {
+        },
+      );
+      expect(trueProbe('SystemCapability.Security.CryptoFramework')).assertTrue();
     });
   });
 

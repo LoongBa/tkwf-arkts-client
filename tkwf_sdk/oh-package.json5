@@ -1,6 +1,6 @@
 {
   "name": "tkwf_sdk",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "TKWF ArkTS data-layer SDK (GraphQL-only HAR runtime; generated error codes + IR-generated contracts)",
   "main": "Index.ets",
   "author": "TKWF",

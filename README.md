@@ -10,6 +10,7 @@ TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
 - `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（28 条，Dart/TS 按 D07E §8.3 同步；Decimal 仅字符串）。
+- **v4.10.181**：`tkwf_sdk` HAR **0.3.1** — `readDecimal`/`encodeDecimal` 去 trim，拒绝首尾空白 Decimal 文本（与 TS/Dart/服务端一致；自由输入调用方先 trim/校验）；`scalar-vectors.json` trimmed 用例改 reject（SHA-256 `574F1281C21A2B80F49E38BC3F323DB46F3FD57C0E7A8E3A7A5F6E486EAFD552`，rawfile/`fixture_embedded.ets` 同步）；`cross-sdk-vectors.json` v5 不变（SHA-256 `B71508CC3A68C3DB7C6F25DCD723BD9A225BAFCFCB4A443D43D7E6DE1F69729C`）；`createCryptoCapabilityProbe` 模块内导出（`Index.ets` 导出保持 **152**），示例测试经包内子路径 `tkwf_sdk/src/main/ets/runtime/crypto` 导入验证 canIUse 缺失/抛异常→true+首次 warn 一次、false→false（相对路径被编译器 00309001 禁止）；HAP 0 ArkTS 错误 + Hypium **177/177**（6 套件）。
 - **v4.10.180**：`tkwf_sdk` HAR **0.3.0** — Decimal 字符串线形态统一：`DecimalFieldOperators` 包装 `GraphQLRawLiteral('decimal', value)`（GraphQL 数字字面量构造期校验，输出无引号 token），`readDecimal`/`encodeDecimal` 仅接受严格十进制字符串（JSON number/bigint/`.5`/`12.`/`+1`/前导零 fail-loud）；IR `scalarWires`/`operatorFamily:"decimal"` 由 emitter 校验一致性；`scalar-vectors.json` 数字及宽松语法用例改 reject；共享夹具 `fixtureVersion:5`（`decimalFields` + 数值字符串响应）；F4 `AuthCrypto.capabilityProbe`/`canIUse('SystemCapability.Security.CryptoFramework')` 检查（不可用抛 `SERVICE_NOT_CONFIGURED`，不可调用探测时首次告警一次；注入 `TkwfCryptoApi` 绕过）。Hypium **176/176**（6 套件）。
 - **v4.10.179**：`tkwf_sdk` HAR **0.2.1** — `EnumFieldOperators` 包装 `GraphQLRawLiteral('enum', ...)`，枚举过滤字段输出无引号 GraphQL 标识符，非法名构造期 `INVALID_ARGUMENT`；共享夹具 `fixtureVersion:4`（`enumFields`）与真实 HC 契约一致性测试；Hypium **164/164**。
 - **v4.10.174**：`manifest.ets` 生成结构化 `TkwfContractManifest.restOperations: Record<string, TkwfRestOperationMeta>`（含生成接口 `TkwfRestBinding`/`TkwfRestOperationMeta`；IR `operations[].rest` 元数据；无 rest 为 `{}`；不改变 `Index.ets` 导出与 SDK 导出清单 152；`tkwf_sdk` 0.2.0 不变）。REST 运行期仍 fail-loud（P2；Dart 同步输出 `contract-manifest.json.restOperations`）。
@@ -27,7 +28,7 @@ tkwf-arkts-client/
 │  └─ scalar-vectors.json
 ├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
 ├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
-├─ tkwf_sdk/                       运行时 HAR（version 0.3.0；不含测试/页面）
+├─ tkwf_sdk/                       运行时 HAR（version 0.3.1；不含测试/页面）
 │  ├─ Index.ets                    唯一公共 barrel（显式 export）
 │  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
 │  └─ src/main/ets/
@@ -129,7 +130,7 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
-- `hvigorw test`：**Tests run: 176, Failure: 0, Error: 0, Pass: 176, Ignore: 0**（6 套件，v4.10.180 实测；Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为）。
+- `hvigorw test`：**Tests run: 177, Failure: 0, Error: 0, Pass: 177, Ignore: 0**（6 套件，v4.10.181 实测；Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为）。
 - **模拟器走查（2026-12-22）**：HarmonyOS 6.1.1(24) tablet 上完成登录/分页/搜索/创建+事件/401/429/400/500/Asset 会话恢复（force-stop/relaunch 后仍登录）；证据见框架仓 `docs/Arkts/ArkTS鸿蒙示例-模拟器走查证据-2026-12-22.md`。模拟器可直接安装未签名 HAP；真机仍需签名。
 
 ## CI（公开仓）

@@ -32,31 +32,52 @@ const CRYPTO_FRAMEWORK_SYSCAP = 'SystemCapability.Security.CryptoFramework';
 
 /** v4.10.180 (F4): device capability probe (module-local export; not in Index.ets). */
 export type CryptoCapabilityProbe = (syscap: string) => boolean;
-
-let missingProbeWarned = false;
+export type CanIUseProbe = (syscap: string) => boolean;
 
 /**
- * Default probe uses HarmonyOS `canIUse`. If the probe API itself is
- * unavailable/throws, capability cannot be determined: return true and warn
- * once; real Kit calls still fail through their normal error path.
+ * v4.10.181 (ADR163): pure probe factory (module-local export; not in Index.ets) —
+ * default probe and example relative-import tests share the exact missing/throw/
+ * warn-once semantics without exposing a test hook on public classes.
+ *
+ * If the canIUse provider is absent or throws, capability cannot be determined:
+ * return true and warn once; real Kit calls still fail through their normal path.
  */
-function defaultCryptoCapabilityProbe(syscap: string): boolean {
-  try {
-    if (typeof canIUse === 'function') {
-      return canIUse(syscap);
+export function createCryptoCapabilityProbe(
+  getCanIUse: () => CanIUseProbe | undefined,
+  warn: (message: string) => void,
+): CryptoCapabilityProbe {
+  let missingProbeWarned = false;
+  return (syscap: string): boolean => {
+    try {
+      const probe = getCanIUse();
+      if (typeof probe === 'function') {
+        return probe(syscap);
+      }
+    } catch (err) {
+      // Fall through to the unavailable-probe path below.
     }
-  } catch (err) {
-    // Fall through to the unavailable-probe path below.
-  }
-  if (!missingProbeWarned) {
-    missingProbeWarned = true;
-    console.warn(
-      'AuthCrypto: canIUse unavailable; treating ' + syscap +
-        ' as available (CryptoFramework runtime errors still surface on call).',
-    );
-  }
-  return true;
+    if (!missingProbeWarned) {
+      missingProbeWarned = true;
+      warn(
+        'AuthCrypto: canIUse unavailable; treating ' + syscap +
+          ' as available (CryptoFramework runtime errors still surface on call).',
+      );
+    }
+    return true;
+  };
 }
+
+const defaultCryptoCapabilityProbe: CryptoCapabilityProbe = createCryptoCapabilityProbe(
+  (): CanIUseProbe | undefined => {
+    if (typeof canIUse === 'function') {
+      return canIUse;
+    }
+    return undefined;
+  },
+  (message: string): void => {
+    console.warn(message);
+  },
+);
 
 /** v4.10.180 (F4): AuthCrypto entry-point capability check (module-local export). */
 export function assertCryptoFrameworkAvailable(): void {

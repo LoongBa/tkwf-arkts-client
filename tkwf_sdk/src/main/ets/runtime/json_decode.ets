@@ -241,18 +241,17 @@ export function readNullableBigInt(
 /**
  * Decodes GraphQL `Decimal` as an exact decimal string (v4.10.180 wire = string).
  *
- * Only decimal strings are accepted (trimmed, validated); JSON numbers and
- * bigint are rejected fail-loud so old server/contract drift surfaces. The
- * first slice verifies the server emits decimal text.
+ * v4.10.181 (ADR163): only strict GraphQL decimal strings are accepted — no trim,
+ * no JSON number/bigint (fail-loud so drift surfaces; server wire has no surrounding
+ * whitespace, matching TS/Dart strict clients).
  */
 export function readDecimal(
   value: Object | null | undefined,
   path: string,
 ): string {
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed.length > 0 && DECIMAL_PATTERN.test(trimmed)) {
-      return trimmed;
+    if (value.length > 0 && DECIMAL_PATTERN.test(value)) {
+      return value;
     }
     throw new TkwfDecodeError(path, `expected Decimal string, got "${value}"`);
   }
@@ -443,16 +442,15 @@ export function encodeLocalDate(value: string, path: string = 'LocalDate'): stri
 }
 
 /**
- * Encodes Decimal input as decimal text (string only; trims/validates).
- * v4.10.180 (ADR162): decode/encode share the same strict GraphQL decimal
- * grammar as QueryBuilder's `GraphQLRawLiteral` and the server scalar.
+ * Encodes Decimal input as decimal text (string only; no trim/whitespace).
+ * v4.10.180/181 (ADR162/163): decode/encode share the same strict GraphQL
+ * decimal grammar as QueryBuilder's `GraphQLRawLiteral` and the server scalar.
  */
 export function encodeDecimal(value: string, path: string = 'Decimal'): string {
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || !DECIMAL_PATTERN.test(trimmed)) {
+  if (value.length === 0 || !DECIMAL_PATTERN.test(value)) {
     throw new TkwfDecodeError(path, `expected Decimal string, got "${value}"`);
   }
-  return trimmed;
+  return value;
 }
 
 function hex4(code: number): string {
