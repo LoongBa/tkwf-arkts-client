@@ -60,8 +60,8 @@ export default function crossSdkFixtureTest(): void {
   const root = fixtureRoot('cross-sdk-vectors.json');
 
   describe('cross-sdk fixture: version', () => {
-    it('fixtureVersion is 4', Level.LEVEL1, () => {
-      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(4);
+    it('fixtureVersion is 5', Level.LEVEL1, () => {
+      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(5);
     });
   });
 
@@ -558,7 +558,7 @@ async function runQueryBuilderCase(
   if (expectedError !== null) {
     await expectDomainError((): Promise<Object | null> => {
       for (const step of vector.steps) {
-        applyQueryBuilderStep(builder, step, vectors.enumFields);
+        applyQueryBuilderStep(builder, step, vectors.enumFields, vectors.decimalFields);
       }
       return Promise.resolve(null);
     }, expectedError.code);
@@ -574,7 +574,7 @@ async function runQueryBuilderCase(
         firstPage = page;
       }
     } else {
-      applyQueryBuilderStep(builder, step, vectors.enumFields);
+      applyQueryBuilderStep(builder, step, vectors.enumFields, vectors.decimalFields);
     }
   }
 
@@ -619,10 +619,11 @@ function applyQueryBuilderStep(
   builder: FixtureQb,
   step: QueryStep,
   enumFields: Array<string>,
+  decimalFields: Array<string>,
 ): void {
   const op = step.op;
   if (op === 'where') {
-    builder.addPredicateFilter(filterForStep(step, enumFields));
+    builder.addPredicateFilter(filterForStep(step, enumFields, decimalFields));
   } else if (op === 'orderBy') {
     builder.applyOrderByField(step.field ?? '', step.direction ?? 'asc');
   } else if (op === 'thenBy') {

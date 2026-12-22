@@ -28,6 +28,45 @@ export interface TkwfCryptoApi {
 const HEX_DIGITS = '0123456789abcdef';
 const UNRESERVED_CHARS =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+const CRYPTO_FRAMEWORK_SYSCAP = 'SystemCapability.Security.CryptoFramework';
+
+/** v4.10.180 (F4): device capability probe (module-local export; not in Index.ets). */
+export type CryptoCapabilityProbe = (syscap: string) => boolean;
+
+let missingProbeWarned = false;
+
+/**
+ * Default probe uses HarmonyOS `canIUse`. If the probe API itself is
+ * unavailable/throws, capability cannot be determined: return true and warn
+ * once; real Kit calls still fail through their normal error path.
+ */
+function defaultCryptoCapabilityProbe(syscap: string): boolean {
+  try {
+    if (typeof canIUse === 'function') {
+      return canIUse(syscap);
+    }
+  } catch (err) {
+    // Fall through to the unavailable-probe path below.
+  }
+  if (!missingProbeWarned) {
+    missingProbeWarned = true;
+    console.warn(
+      'AuthCrypto: canIUse unavailable; treating ' + syscap +
+        ' as available (CryptoFramework runtime errors still surface on call).',
+    );
+  }
+  return true;
+}
+
+/** v4.10.180 (F4): AuthCrypto entry-point capability check (module-local export). */
+export function assertCryptoFrameworkAvailable(): void {
+  if (!AuthCrypto.capabilityProbe(CRYPTO_FRAMEWORK_SYSCAP)) {
+    throw new DomainClientError(
+      'AuthCrypto: ' + CRYPTO_FRAMEWORK_SYSCAP + ' unavailable',
+      TkwfErrorCodes.serviceNotConfigured,
+    );
+  }
+}
 
 function invalidArgument(message: string, cause: Error | null = null): DomainClientError {
   return new DomainClientError(message, TkwfErrorCodes.invalidArgument, {
@@ -89,11 +128,15 @@ function hexToBytesImpl(hex: string): Uint8Array {
 export class AuthCrypto implements TkwfCryptoApi {
   static readonly instance: AuthCrypto = new AuthCrypto();
 
+  /** Replaceable capability probe (tests inject true/false). */
+  static capabilityProbe: CryptoCapabilityProbe = defaultCryptoCapabilityProbe;
+
   async pbkdf2(
     password: string,
     saltHex: string,
     iterations: number,
   ): Promise<Uint8Array> {
+    assertCryptoFrameworkAvailable();
     if (!Number.isInteger(iterations) || iterations < 1) {
       throw invalidArgument('iterations must be a positive integer.');
     }
@@ -121,6 +164,7 @@ export class AuthCrypto implements TkwfCryptoApi {
   }
 
   async hmac(keyBytes: Uint8Array, tokenBase64: string): Promise<string> {
+    assertCryptoFrameworkAvailable();
     if (keyBytes.length < 1 || keyBytes.length > 4096) {
       throw invalidArgument('HMAC key length must be within 1..4096 bytes.');
     }
@@ -147,6 +191,7 @@ export class AuthCrypto implements TkwfCryptoApi {
   }
 
   randomSalt(): string {
+    assertCryptoFrameworkAvailable();
     return bytesToHexImpl(this.randomBytes(32));
   }
 
@@ -156,6 +201,7 @@ export class AuthCrypto implements TkwfCryptoApi {
    * modulo bias because 256 is not a multiple of 66).
    */
   randomCodeVerifier(): string {
+    assertCryptoFrameworkAvailable();
     const alphabetSize = UNRESERVED_CHARS.length;
     const unbiasedLimit = 256 - (256 % alphabetSize);
     let out = '';

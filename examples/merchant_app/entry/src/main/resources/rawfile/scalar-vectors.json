@@ -66,16 +66,46 @@
       "reject": false
     },
     {
-      "name": "json number normalised to string",
+      "name": "integer json number rejected",
+      "wire": 12,
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "json number rejected (wire is string only)",
       "wire": 12.5,
-      "expected": "12.5",
-      "reject": false
+      "expected": null,
+      "reject": true
     },
     {
       "name": "exponent decimal accepted",
       "wire": "1.23e-4",
       "expected": "1.23e-4",
       "reject": false
+    },
+    {
+      "name": "leading plus rejected by GraphQL decimal grammar",
+      "wire": "+1",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "leading dot rejected by GraphQL decimal grammar",
+      "wire": ".5",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "trailing dot rejected by GraphQL decimal grammar",
+      "wire": "12.",
+      "expected": null,
+      "reject": true
+    },
+    {
+      "name": "leading zero rejected by GraphQL decimal grammar",
+      "wire": "01",
+      "expected": null,
+      "reject": true
     },
     {
       "name": "non numeric string rejected",

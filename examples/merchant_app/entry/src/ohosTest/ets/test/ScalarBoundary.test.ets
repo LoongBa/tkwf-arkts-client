@@ -294,6 +294,23 @@ export default function scalarBoundaryTest(): void {
       expect(thrown.message.indexOf('order.salesAmount') >= 0).assertTrue();
     });
 
+    it('readDecimal rejects JSON numbers/bigint and loose text (string only)', Level.LEVEL1, () => {
+      expect(readDecimal(' 12.50 ', 'd')).assertEqual('12.50');
+      expectDecodeFailure((): void => {
+        readDecimal(12.5, 'order.salesAmount');
+      }, 'decimal number');
+      expectDecodeFailure((): void => {
+        readDecimal(BigInt('12'), 'order.salesAmount');
+      }, 'decimal bigint');
+      // v4.10.180 (ADR162) post-review strict alignment: decode/encode enforce
+      // the same GraphQL decimal grammar as the server scalar/TS/Dart clients.
+      for (const bad of ['abc', '1.2abc', '.5', '12.', '+1', '01']) {
+        expectDecodeFailure((): void => {
+          readDecimal(bad, 'order.salesAmount');
+        }, 'decimal invalid text ' + bad);
+      }
+    });
+
     it('encoders validate input before sending', Level.LEVEL1, () => {
       expect(encodeDecimal(' 12.50 ', 'd')).assertEqual('12.50');
       expect(encodeDateTime('2026-01-01T00:00:00Z', 'dt')).assertEqual('2026-01-01T00:00:00Z');

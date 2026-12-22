@@ -215,7 +215,7 @@ export default function generatedContractTest(): void {
       const doc = builder.compileGraphQL();
       expect(doc.indexOf('query { storeRankingView(') === 0).assertTrue();
       expect(doc.indexOf('id: { gt: 9007199254740992 }') >= 0).assertTrue();
-      expect(doc.indexOf('salesAmount: { gte: "1000.00" }') >= 0).assertTrue();
+      expect(doc.indexOf('salesAmount: { gte: 1000.00 }') >= 0).assertTrue();
       expect(doc.indexOf('order: { orderCount: DESC }') >= 0).assertTrue();
       expect(doc.indexOf('nodes { id salesAmount }') >= 0).assertTrue();
       expect(StoreRankingView.fromJson(rankingWire(), 'StoreRankingView').orderCount.toString()).assertEqual('42');

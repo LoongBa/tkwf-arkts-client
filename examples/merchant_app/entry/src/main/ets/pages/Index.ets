@@ -306,10 +306,9 @@ struct Index {
         status: StoreStatusEnum.Active,
         tags: ['demo'],
       };
-      // Known issue: the current ArkTS runtime encodes Decimal as a JSON
-      // string, which HotChocolate rejects in variables. The mock accepts it;
-      // keep the field empty when testing a real backend until the framework
-      // Decimal scalar is fixed (see docs/Arkts).
+      // v4.10.180: Decimal 统一字符串线形态（服务端 TkwfDecimalType 接受 number/字符串、
+      // 输出字符串；ArkTS DecimalFieldOperators 输出无引号字面量），可按需填写金额；
+      // 留空仍合法（必填校验由服务端决定）。
       const amount = this.newStoreAmount.trim();
       if (amount.length > 0) {
         args.salesAmount = amount;

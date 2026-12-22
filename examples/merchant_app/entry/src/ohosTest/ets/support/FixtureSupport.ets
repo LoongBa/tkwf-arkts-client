@@ -7,6 +7,7 @@ import { abilityDelegatorRegistry } from '@kit.TestKit';
 import { CROSS_SDK_VECTORS_JSON, SCALAR_VECTORS_JSON } from './fixture_embedded';
 import {
   DomainClientError,
+  DecimalFieldOperators,
   EnumFieldOperators,
   QueryBuilderBase,
   TkwfAuthCredentials,
@@ -601,17 +602,20 @@ export class QueryBuilderVectors {
   readonly resolverField: string;
   readonly defaultFields: Array<string>;
   readonly enumFields: Array<string>;
+  readonly decimalFields: Array<string>;
   readonly cases: Array<QueryBuilderCase>;
 
   constructor(
     resolverField: string,
     defaultFields: Array<string>,
     enumFields: Array<string>,
+    decimalFields: Array<string>,
     cases: Array<QueryBuilderCase>,
   ) {
     this.resolverField = resolverField;
     this.defaultFields = defaultFields;
     this.enumFields = enumFields;
+    this.decimalFields = decimalFields;
     this.cases = cases;
   }
 }
@@ -694,10 +698,15 @@ export function parseQueryBuilderVectors(root: WireObject): QueryBuilderVectors 
   const enumFields = rawEnumFields === null || rawEnumFields === undefined
     ? []
     : stringArrayFrom(rawEnumFields, 'queryBuilder.enumFields');
+  const rawDecimalFields = config['decimalFields'];
+  const decimalFields = rawDecimalFields === null || rawDecimalFields === undefined
+    ? []
+    : stringArrayFrom(rawDecimalFields, 'queryBuilder.decimalFields');
   return new QueryBuilderVectors(
     readString(config['resolverField'], 'queryBuilder.resolverField'),
     stringArrayFrom(config['defaultFields'], 'queryBuilder.defaultFields'),
     enumFields,
+    decimalFields,
     cases,
   );
 }
@@ -746,10 +755,69 @@ function enumFilterForStep(step: QueryStep, field: string, operator: string): Wi
   throw new Error('Unsupported enum filter operator "' + operator + '" for field "' + field + '".');
 }
 
+function decimalStepScalar(step: QueryStep, operator: string): string {
+  const value = step.hasValue ? step.value : null;
+  if (typeof value !== 'string') {
+    throw new Error('Fixture decimal "' + operator + '" step requires a string value.');
+  }
+  return value as string;
+}
+
+function decimalStepList(step: QueryStep, operator: string): Array<string> {
+  const value = step.hasValue ? step.value : null;
+  if (!Array.isArray(value)) {
+    throw new Error('Fixture decimal "' + operator + '" step requires an array of strings.');
+  }
+  return stringArrayFrom(value, 'step.value');
+}
+
+function decimalFilterForStep(step: QueryStep, field: string, operator: string): WireObject {
+  const fields = new FixtureEntity(0, '');
+  const operators = new DecimalFieldOperators<FixtureEntity>(field, fields);
+  if (operator === 'eq') {
+    return operators.eq(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'neq') {
+    return operators.neq(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'gt') {
+    return operators.gt(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'gte') {
+    return operators.gte(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'lt') {
+    return operators.lt(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'lte') {
+    return operators.lte(decimalStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'in') {
+    return operators.inList(decimalStepList(step, operator)).toFilter();
+  }
+  if (operator === 'nin') {
+    return operators.notInList(decimalStepList(step, operator)).toFilter();
+  }
+  if (operator === 'isNull') {
+    return operators.isNull().toFilter();
+  }
+  if (operator === 'isNotNull') {
+    return operators.isNotNull().toFilter();
+  }
+  throw new Error('Unsupported decimal filter operator "' + operator + '" for field "' + field + '".');
+}
+
 /** Mirrors the Dart fixture driver's typed-operator DSL mapping. */
-export function filterForStep(step: QueryStep, enumFields: Array<string>): WireObject {
+export function filterForStep(
+  step: QueryStep,
+  enumFields: Array<string>,
+  decimalFields: Array<string> = [],
+): WireObject {
   const operator = mustString(step.operator, 'step.operator');
   const field = mustString(step.field, 'step.field');
+  if (decimalFields.indexOf(field) >= 0) {
+    return decimalFilterForStep(step, field, operator);
+  }
   if (enumFields.indexOf(field) >= 0) {
     return enumFilterForStep(step, field, operator);
   }

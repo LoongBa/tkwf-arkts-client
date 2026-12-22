@@ -4,13 +4,13 @@ import { WireObject } from './json_decode';
 const GRAPHQL_ENUM_LITERAL_KIND = 'enum';
 const GRAPHQL_DECIMAL_LITERAL_KIND = 'decimal';
 const GRAPHQL_ENUM_NAME_PATTERN = /^[_A-Za-z][_0-9A-Za-z]*$/;
-const GRAPHQL_DECIMAL_LITERAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const GRAPHQL_DECIMAL_LITERAL_PATTERN = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
 /**
  * Explicit raw GraphQL literal for filter values that must stay unquoted.
  *
  * `kind`: `'enum'` (GraphQL Name, emitted bare: `eq: Active`) or `'decimal'`
- * (reserved for decimal unification; emitted as a decimal token). Values are
+ * (GraphQL decimal literal, emitted bare: `eq: 100`). Values are
  * validated in the constructor, so invalid values fail while the predicate
  * is built (`where` callback), not when the request is sent.
  */
@@ -343,44 +343,58 @@ export class DateFieldOperators<TFields> extends FieldOperators<TFields> {
 }
 
 /**
- * `Decimal` operators compare exact decimal strings (never binary floats).
- * No precision arithmetic happens in the SDK; the server evaluates the value.
+ * v4.10.180 (ADR162): `Decimal` operators compare exact decimal strings
+ * (never binary floats) and wrap them as `GraphQLRawLiteral('decimal', ...)`.
+ * Values are validated at predicate-construction time; `inList`/`notInList`
+ * wrap every item (invalid item fails loud immediately).
  */
 export class DecimalFieldOperators<TFields> extends FieldOperators<TFields> {
   constructor(field: string, fields: TFields) {
     super(field, fields);
   }
 
+  private literal(value: string): GraphQLRawLiteral {
+    return new GraphQLRawLiteral(GRAPHQL_DECIMAL_LITERAL_KIND, value);
+  }
+
   eq(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'eq', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'eq', this.literal(value), this.fields);
   }
 
   neq(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'neq', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'neq', this.literal(value), this.fields);
   }
 
   gt(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'gt', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'gt', this.literal(value), this.fields);
   }
 
   gte(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'gte', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'gte', this.literal(value), this.fields);
   }
 
   lt(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'lt', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'lt', this.literal(value), this.fields);
   }
 
   lte(value: string): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'lte', value, this.fields);
+    return new LeafNode<TFields>(this.field, 'lte', this.literal(value), this.fields);
   }
 
   inList(values: Array<string>): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'in', values, this.fields);
+    const wire: Array<Object | null> = [];
+    for (const value of values) {
+      wire.push(this.literal(value));
+    }
+    return new LeafNode<TFields>(this.field, 'in', wire, this.fields);
   }
 
   notInList(values: Array<string>): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'nin', values, this.fields);
+    const wire: Array<Object | null> = [];
+    for (const value of values) {
+      wire.push(this.literal(value));
+    }
+    return new LeafNode<TFields>(this.field, 'nin', wire, this.fields);
   }
 
   isNull(): PredicateNode<TFields> {

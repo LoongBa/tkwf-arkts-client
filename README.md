@@ -9,7 +9,9 @@ TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化
 - `contracts/merchant/` — merchant 示例契约源（`schema.graphql` / `api-contract.json` / `tkwf-codegen.json`）。
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
-- `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（26 条，Dart/TS 按 D07E §8.3 同步）。
+- `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（28 条，Dart/TS 按 D07E §8.3 同步；Decimal 仅字符串）。
+- **v4.10.180**：`tkwf_sdk` HAR **0.3.0** — Decimal 字符串线形态统一：`DecimalFieldOperators` 包装 `GraphQLRawLiteral('decimal', value)`（GraphQL 数字字面量构造期校验，输出无引号 token），`readDecimal`/`encodeDecimal` 仅接受严格十进制字符串（JSON number/bigint/`.5`/`12.`/`+1`/前导零 fail-loud）；IR `scalarWires`/`operatorFamily:"decimal"` 由 emitter 校验一致性；`scalar-vectors.json` 数字及宽松语法用例改 reject；共享夹具 `fixtureVersion:5`（`decimalFields` + 数值字符串响应）；F4 `AuthCrypto.capabilityProbe`/`canIUse('SystemCapability.Security.CryptoFramework')` 检查（不可用抛 `SERVICE_NOT_CONFIGURED`，不可调用探测时首次告警一次；注入 `TkwfCryptoApi` 绕过）。Hypium **176/176**（6 套件）。
+- **v4.10.179**：`tkwf_sdk` HAR **0.2.1** — `EnumFieldOperators` 包装 `GraphQLRawLiteral('enum', ...)`，枚举过滤字段输出无引号 GraphQL 标识符，非法名构造期 `INVALID_ARGUMENT`；共享夹具 `fixtureVersion:4`（`enumFields`）与真实 HC 契约一致性测试；Hypium **164/164**。
 - **v4.10.174**：`manifest.ets` 生成结构化 `TkwfContractManifest.restOperations: Record<string, TkwfRestOperationMeta>`（含生成接口 `TkwfRestBinding`/`TkwfRestOperationMeta`；IR `operations[].rest` 元数据；无 rest 为 `{}`；不改变 `Index.ets` 导出与 SDK 导出清单 152；`tkwf_sdk` 0.2.0 不变）。REST 运行期仍 fail-loud（P2；Dart 同步输出 `contract-manifest.json.restOperations`）。
 
 ## 目录结构
@@ -25,7 +27,7 @@ tkwf-arkts-client/
 │  └─ scalar-vectors.json
 ├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
 ├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
-├─ tkwf_sdk/                       运行时 HAR（version 0.2.1；不含测试/页面）
+├─ tkwf_sdk/                       运行时 HAR（version 0.3.0；不含测试/页面）
 │  ├─ Index.ets                    唯一公共 barrel（显式 export）
 │  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
 │  └─ src/main/ets/
@@ -98,7 +100,7 @@ node scripts/sync-sdk-exports.mjs           # 重新生成该 fixture（需两�
 - **应用级 Host**：`EntryAbility` 创建 `TkwfHost`（`common/DemoHostStore.ets`），页面只订阅/退订，不在 `aboutToDisappear` dispose Host；`bootstrap()` 冷启动单飞。
 - **离线可跑**：`common/DemoHttpClient.ets` 实现 `TkwfHttpClient`，只替换网络层，仍走真实 SDK 的 GraphQL 构建、变量编码、错误映射、重试/取消与事件解析。`common/DemoConfig.ets` 的 `useMockTransport` 改为 `false` 并设置 `endpoint` 即可切真实 WebApi。
 - **演示面**：登录/登出（默认安全登录 Challenge→PBKDF2→HMAC，mock 已实现）、会话恢复、搜索防抖 + 取消、分页加载、QueryBuilder 排序分页、创建（幂等键）、401/429/校验/500 场景、`extensions.tkwf.events` 事件订阅、`DomainClientError` 按 code 展示。
-- **已知限制**：`salesAmount` 输入为可选并默认留空——当前 ArkTS 运行时把 Decimal 编码成 JSON 字符串，真实 HotChocolate 会拒绝（Decimal 线形态统一留待后续迭代，见框架仓对应方案）。枚举过滤已修复（v4.10.179）：枚举字段走 `EnumFieldOperators` 输出裸 GraphQL 字面量（无引号），非法枚举名在构造谓词时以 `INVALID_ARGUMENT` fail-loud；普通字符串仍加引号。详见框架仓 `docs/Arkts/ArkTS鸿蒙支持现状复查与执行指导-2026-12-22.md`。
+- **已知限制（v4.10.180 已更新）**：Decimal 线形态已统一为字符串（服务端 `TkwfDecimalType` 输出字符串、输入 number/十进制字符串；REST 同步），ArkTS `DecimalFieldOperators` 输出无引号字面量、`readDecimal`/`encodeDecimal` 严格字符串+严格十进制语法；`salesAmount` 可在真实后端使用（示例仍可选留空）。枚举过滤已在 v4.10.179 修复。真机验证残项仍见 `docs/Arkts/` C-30。
 
 ## 本地验证（DevEco Studio 26.0.0 自带 CLI）
 
@@ -127,7 +129,7 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
-- `hvigorw test`：**Tests run: 164, Failure: 0, Error: 0, Pass: 164, Ignore: 0**（CrossSdkFixture 90 + ScalarBoundary 36 + QueryBuilderEnum 12 + HostAndSession 15 + GeneratedContract 6 + DemoHttpClient 5）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+- `hvigorw test`：**Tests run: 176, Failure: 0, Error: 0, Pass: 176, Ignore: 0**（6 套件，v4.10.180 实测；Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为）。
 - **模拟器走查（2026-12-22）**：HarmonyOS 6.1.1(24) tablet 上完成登录/分页/搜索/创建+事件/401/429/400/500/Asset 会话恢复（force-stop/relaunch 后仍登录）；证据见框架仓 `docs/Arkts/ArkTS鸿蒙示例-模拟器走查证据-2026-12-22.md`。模拟器可直接安装未签名 HAP；真机仍需签名。
 
 ## CI（公开仓）
@@ -162,7 +164,13 @@ DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 
 
 - `cross-sdk-vectors.json` 升 **`fixtureVersion: 4`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：`queryBuilder` 新增 `enumFields: ["status"]`；`full chain` 与 `count mode` 枚举期望改为无引号 `Active`；新增 `enum in list`（`in: [Active, Pending]`）、非法枚举名 `Bad-Name`（`expectedError.code = INVALID_ARGUMENT`，where 构造期抛出）与普通字符串 `userName.eq("Active")` 仍加引号三个用例；rawfile/`fixture_embedded.ets` 已同步。
 - `tkwf_sdk` **0.2.1**：`query_builder_types.ets` 新增**非公开**导出类 `GraphQLRawLiteral`（仅模块内相对导入，`Index.ets` 导出保持 152 项）；`EnumFieldOperators.eq/neq/inList/notInList` 包装原始字面量并在构造期按 GraphQL Name `^[_A-Za-z][_0-9A-Za-z]*$` 校验，非法立即抛 `DomainClientError(INVALID_ARGUMENT)`；`toHCWhereCondition`/`formatScalar` 在对象递归前识别原始字面量、按 `kind` 二次校验（未知 `kind` fail-loud，不落 `String(value)` 兜底）并输出无引号 token；普通 `StringFieldOperators` 仍加引号；`cloneBuilder` 深拷贝保留原始字面量。
-- 示例测试：`FixtureSupport` 解析 `queryBuilder.enumFields` 并在 `filterForStep(step, enumFields)` 对枚举字段走公开导出的 `EnumFieldOperators<FixtureEntity, string>`；`CrossSdkFixture` 的 `expectedError` 分支支持任意同步步骤（where 构造期错误捕获并校验 code）；新增 `QueryBuilderEnum.test.ets`（12 项）；`hvigorw test` **164/164**；契约 `emit-arkts --check`（9 文件）与 `sync-sdk-exports --check`（152）通过。
+- 示例测试：`FixtureSupport` 解析 `queryBuilder.enumFields` 并在 `filterForStep(step, enumFields, decimalFields)` 对枚举字段走公开导出的 `EnumFieldOperators<FixtureEntity, string>`；`CrossSdkFixture` 的 `expectedError` 分支支持任意同步步骤（where 构造期错误捕获并校验 code）；新增 `QueryBuilderEnum.test.ets`（12 项）；`hvigorw test` **164/164**；契约 `emit-arkts --check`（9 文件）与 `sync-sdk-exports --check`（152）通过。
+
+## v4.10.180（Decimal 标量字符串线形态 + F4 AuthCrypto 能力检查）
+
+- `cross-sdk-vectors.json` 升 **`fixtureVersion: 5`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：`queryBuilder` 新增 `decimalFields: ["amount"]`；`amount gt "100"` 期望无引号 `amount: { gt: 100 }`；新增非法 Decimal 字面量 `"12."` → `INVALID_ARGUMENT`；分页响应 `amount` 改为字符串 `"12.5"`；rawfile/`fixture_embedded.ets` 已同步。
+- `tkwf_sdk` **0.3.0**：`DecimalFieldOperators` 包装 `GraphQLRawLiteral('decimal', validated)`（GraphQL 数字语法构造期校验、输出无引号；in/nin 逐项校验）；`readDecimal`/`encodeDecimal` 仅接受严格十进制字符串（JSON number/bigint/`.5`/`12.`/`+1`/前导零 fail-loud）；IR `scalarWires`/`operatorFamily:"decimal"` 由 emitter 校验，`scalar-vectors.json` 数字及宽松语法用例改 reject；`FixtureSupport` 新增 `decimalFields` typed 路径；`AuthCrypto.capabilityProbe`（默认 `canIUse('SystemCapability.Security.CryptoFramework')`，不可调用/异常首次告警一次并返回 true），`pbkdf2/hmac/randomSalt/randomCodeVerifier` 入口检查，不可用抛 `DomainClientError(SERVICE_NOT_CONFIGURED)`；注入 `TkwfCryptoApi` 绕过。
+- 契约重抽取/重生成（`fixtures/merchant-contract.ir.json` 增 `scalarWires`、Decimal 字段 `operatorFamily:"decimal"`；9 文件契约 `--check` 一致）；Hypium **176/176**（6 套件，含 Decimal 字面量/非法值/数字操作符回归与 F4 测试）。
 
 ## 已知边界（不承诺）
 
@@ -170,7 +178,7 @@ DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 
 - **ArkTS emitter 不支持构造（生成期 fatal）**：union、interface、`implements`、`@OneOf`、嵌套列表（深度 > 1）、非字符串/空/重复枚举成员、无映射标量、input/output 类型错位、queryable 实体缺失/字段错配、`toEntity`/`toDto`/`applyToEntity` 出现在 queryable、未知 `config.scalars` token、Args/服务/顶层名冲突等；详见 D07E 与 `v4.10.170` 方案 F1–F12。
 - **`callOperationWithEncoder`**：服务参数编码失败归一为 `DomainClientError(INVALID_ARGUMENT)`（`Invalid "<field>" arguments: ...`）并经 `dispatchError`；解码失败由 `callOperation` 归一（`Invalid "<field>" response: ...`）。
 - **错误码 `serverCodeMap`**：`clientOnly` 条目（如 `NETWORK_ERROR`）保留静态常量与 `all`，但不进 `serverCodeMap`（与 Dart/TS 对齐）。
-- **跨端差异**：`Long`/`Decimal` 查询操作符在 ArkTS 为精确 `LongFieldOperators`（bigint）/`DecimalFieldOperators`（string），TS 端沿用 `operatorFamily` 五类粗分（`number` 家族）；`TIMEOUT` 等重试排除差异见 `_TKWF/docs/D07E` §8.3 与 `docs/G07G`。
+- **跨端差异**：Decimal 已在 v4.10.180 三端统一为 `DecimalFieldOperators`（string 入参、无引号字面量、IR `scalarWires` 校验），DTO 统一 `string`；`Long` 仍为 ArkTS `LongFieldOperators(bigint)` vs TS `number`/Dart `int`；`TIMEOUT` 等重试排除差异见 `_TKWF/docs/D07E` §8.3 与 `docs/G07G`。
 - **真机/模拟器验证待办（C-30）**：`AssetSessionStorage` 真实读写（`24000002`/`24000003`）、`PreferencesStorage`、`HarmonyHttpClient` 生命周期与网络错误码、PBKDF2/HMAC 真机结果与主线程耗时、U7 真机复核、`onDeviceTest` 仪器测试、示例页真机走查（本机无设备/模拟器镜像，`hdc list targets` 为空）。
-- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Any/JSON` 若含超出安全整数的整数会被 `PARSE_AS_BIGINT` 解析成 `bigint` 并被 `readAnyJson/encodeAnyJson` 拒绝（`INVALID_ARGUMENT`），服务端应避免在 `Any` 中放超大整数或改用字符串；`Decimal` 服务端线形态（G25/U2）待框架统一字符串导出。DevEco 编译与真机仪器测试（`onDeviceTest`）不在 ubuntu CI 范围（C-30），CI 只覆盖契约漂移/导出名对拍/fixture/编码门禁。
+- **其他**：无 ViewModel 生成（C-28）；无独立 mock 包；`Any/JSON` 若含超出安全整数的整数会被 `PARSE_AS_BIGINT` 解析成 `bigint` 并被 `readAnyJson/encodeAnyJson` 拒绝（`INVALID_ARGUMENT`），服务端应避免在 `Any` 中放超大整数或改用字符串；`Decimal` 服务端线形态已由 v4.10.180（ADR162）统一字符串并四端对齐。DevEco 编译与真机仪器测试（`onDeviceTest`）不在 ubuntu CI 范围（C-30），CI 只覆盖契约漂移/导出名对拍/fixture/编码门禁。
 - **迁移**：原样本 `_TKWF/docs/samples/arkts-sdk/` 代码已迁移到本仓（路径映射见 `_TKWF/docs/samples/arkts-sdk/README.md`）。

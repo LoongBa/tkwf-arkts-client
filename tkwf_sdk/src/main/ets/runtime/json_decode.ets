@@ -19,7 +19,7 @@ export class TkwfDecodeError extends Error {
   }
 }
 
-const DECIMAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const DECIMAL_PATTERN = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const DATE_TIME_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))?$/;
 const LOCAL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -239,13 +239,11 @@ export function readNullableBigInt(
 }
 
 /**
- * Decodes GraphQL `Decimal` as an exact decimal string.
+ * Decodes GraphQL `Decimal` as an exact decimal string (v4.10.180 wire = string).
  *
- * Wire may be a string or a JSON number; we normalise to the trimmed string
- * form and never run binary floating point arithmetic on it. Boundary: if a
- * server emits an unscaled JSON number, precision was already lost before the
- * SDK receives it; the first slice must verify the server emits decimal text
- * or restrict numbers to the safe range.
+ * Only decimal strings are accepted (trimmed, validated); JSON numbers and
+ * bigint are rejected fail-loud so old server/contract drift surfaces. The
+ * first slice verifies the server emits decimal text.
  */
 export function readDecimal(
   value: Object | null | undefined,
@@ -258,16 +256,7 @@ export function readDecimal(
     }
     throw new TkwfDecodeError(path, `expected Decimal string, got "${value}"`);
   }
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const text = String(value);
-    if (DECIMAL_PATTERN.test(text)) {
-      return text;
-    }
-  }
-  if (typeof value === 'bigint') {
-    return value.toString();
-  }
-  throw new TkwfDecodeError(path, `expected Decimal, got ${typeNameOf(value)}`);
+  throw new TkwfDecodeError(path, `expected Decimal string, got ${typeNameOf(value)}`);
 }
 
 export function readNullableDecimal(
@@ -453,6 +442,11 @@ export function encodeLocalDate(value: string, path: string = 'LocalDate'): stri
   return readLocalDate(value, path);
 }
 
+/**
+ * Encodes Decimal input as decimal text (string only; trims/validates).
+ * v4.10.180 (ADR162): decode/encode share the same strict GraphQL decimal
+ * grammar as QueryBuilder's `GraphQLRawLiteral` and the server scalar.
+ */
 export function encodeDecimal(value: string, path: string = 'Decimal'): string {
   const trimmed = value.trim();
   if (trimmed.length === 0 || !DECIMAL_PATTERN.test(trimmed)) {

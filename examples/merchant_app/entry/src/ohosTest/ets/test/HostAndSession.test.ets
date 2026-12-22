@@ -14,7 +14,12 @@ import {
   TkwfCancelToken,
   TkwfCryptoApi,
   TkwfErrorCodes,
+  AuthCrypto,
   cancellationError,
+  hmac,
+  pbkdf2,
+  randomCodeVerifier,
+  randomSalt,
   TkwfHost,
   TkwfLoginAsOptions,
   TkwfOptions,
@@ -366,6 +371,53 @@ export default function hostAndSessionTest(): void {
         expect(inputMap['loginFrom'] ?? '').assertEqual('PC_WEB');
       }
       await host.dispose();
+    });
+  });
+
+  describe('AuthCrypto: CryptoFramework capability check (v4.10.180 F4)', () => {
+    it('fails loud with service_not_configured when capability probe returns false; normal path works when true', Level.LEVEL1, async () => {
+      const original = AuthCrypto.capabilityProbe;
+      try {
+        AuthCrypto.capabilityProbe = (_syscap: string): boolean => false;
+        await expectDomainError(async (): Promise<Object | null> => {
+          await pbkdf2('pw', '0011', 2);
+          return null;
+        }, TkwfErrorCodes.serviceNotConfigured);
+        await expectDomainError(async (): Promise<Object | null> => {
+          await hmac(new Uint8Array([1, 2]), 'dG9r');
+          return null;
+        }, TkwfErrorCodes.serviceNotConfigured);
+        const saltError = captureSyncThrow((): void => {
+          randomSalt();
+        });
+        expect(saltError instanceof DomainClientError).assertTrue();
+        if (saltError instanceof DomainClientError) {
+          expect(saltError.code).assertEqual(TkwfErrorCodes.serviceNotConfigured);
+        }
+        const verifierError = captureSyncThrow((): void => {
+          randomCodeVerifier();
+        });
+        expect(verifierError instanceof DomainClientError).assertTrue();
+        if (verifierError instanceof DomainClientError) {
+          expect(verifierError.code).assertEqual(TkwfErrorCodes.serviceNotConfigured);
+        }
+
+        AuthCrypto.capabilityProbe = (_syscap: string): boolean => true;
+        // Local unit tests run in Previewer where native Kit calls are
+        // automocked; assert the capability gate passed and ordinary argument
+        // validation still runs. Injected TkwfCryptoApi (HostAndSession
+        // FakeCrypto test above) bypasses AuthCrypto entirely.
+        await expectDomainError(async (): Promise<Object | null> => {
+          await pbkdf2('pw', '0011', 0);
+          return null;
+        }, TkwfErrorCodes.invalidArgument);
+        await expectDomainError(async (): Promise<Object | null> => {
+          await hmac(new Uint8Array(0), 'dG9r');
+          return null;
+        }, TkwfErrorCodes.invalidArgument);
+      } finally {
+        AuthCrypto.capabilityProbe = original;
+      }
     });
   });
 
