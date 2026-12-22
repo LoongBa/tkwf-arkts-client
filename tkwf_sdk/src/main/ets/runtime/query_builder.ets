@@ -3,6 +3,7 @@ import { TkwfContext } from './contracts';
 import { DomainClientError, TkwfErrorCodes } from './error';
 import { quoteGraphQLString, WireObject } from './json_decode';
 import {
+  GraphQLRawLiteral,
   invalidSortDirection,
   TkwfPageInfoData,
   TkwfPagedResponse,
@@ -22,6 +23,9 @@ class TkwfSortEntry {
 function deepCopyValue(value: Object | null): Object | null {
   if (value === null) {
     return null;
+  }
+  if (value instanceof GraphQLRawLiteral) {
+    return value;
   }
   if (Array.isArray(value)) {
     const source = value as Array<Object | null>;
@@ -516,13 +520,17 @@ export abstract class QueryBuilderBase<TEntity> {
         const list = value as Array<Object | null>;
         const items: Array<string> = [];
         for (const item of list) {
-          if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+          if (item instanceof GraphQLRawLiteral) {
+            items.push(QueryBuilderBase.formatScalar(item));
+          } else if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
             items.push(QueryBuilderBase.toHCWhereCondition(item as WireObject));
           } else {
             items.push(QueryBuilderBase.formatScalar(item));
           }
         }
         parts.push(key + ': [' + items.join(', ') + ']');
+      } else if (value instanceof GraphQLRawLiteral) {
+        parts.push(key + ': ' + QueryBuilderBase.formatScalar(value));
       } else if (value !== null && value !== undefined &&
         typeof value === 'object' && !(value instanceof Date)) {
         parts.push(key + ': ' + QueryBuilderBase.toHCWhereCondition(value as WireObject));
@@ -536,6 +544,12 @@ export abstract class QueryBuilderBase<TEntity> {
   static formatScalar(value: Object | null | undefined): string {
     if (value === null || value === undefined) {
       return 'null';
+    }
+    if (value instanceof GraphQLRawLiteral) {
+      // Re-validate on output as a depth check; an unknown `kind` fails loud
+      // instead of falling through to `String(value)`.
+      GraphQLRawLiteral.validate(value.kind, value.value);
+      return value.value;
     }
     if (typeof value === 'string') {
       return quoteGraphQLString(value);

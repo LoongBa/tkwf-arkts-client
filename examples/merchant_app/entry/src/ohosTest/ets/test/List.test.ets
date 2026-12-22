@@ -2,13 +2,17 @@
 // invoked here so DevEco / hvigor discovers it.
 
 import crossSdkFixtureTest from './CrossSdkFixture.test';
+import demoHttpClientTest from './DemoHttpClient.test';
 import generatedContractTest from './GeneratedContract.test';
 import hostAndSessionTest from './HostAndSession.test';
+import queryBuilderEnumTest from './QueryBuilderEnum.test';
 import scalarBoundaryTest from './ScalarBoundary.test';
 
 export default function testsuite(): void {
   crossSdkFixtureTest();
   scalarBoundaryTest();
+  queryBuilderEnumTest();
   hostAndSessionTest();
   generatedContractTest();
+  demoHttpClientTest();
 }

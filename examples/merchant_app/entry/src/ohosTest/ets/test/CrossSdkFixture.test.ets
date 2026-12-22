@@ -37,6 +37,7 @@ import {
   FixtureQb,
   QueryBuilderCase,
   QueryBuilderVectors,
+  QueryStep,
   ScriptedHttpResponse,
   ThrowingHttpClient,
   TransportVector,
@@ -59,8 +60,8 @@ export default function crossSdkFixtureTest(): void {
   const root = fixtureRoot('cross-sdk-vectors.json');
 
   describe('cross-sdk fixture: version', () => {
-    it('fixtureVersion is 3', Level.LEVEL1, () => {
-      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(3);
+    it('fixtureVersion is 4', Level.LEVEL1, () => {
+      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(4);
     });
   });
 
@@ -557,47 +558,23 @@ async function runQueryBuilderCase(
   if (expectedError !== null) {
     await expectDomainError((): Promise<Object | null> => {
       for (const step of vector.steps) {
-        if (step.op === 'page') {
-          builder.applyPage(
-            mustNumber(step.numberValue, 'page.number'),
-            mustNumber(step.size, 'page.size'),
-          );
-        } else {
-          throw new Error('Unsupported error-path step: ' + step.op);
-        }
+        applyQueryBuilderStep(builder, step, vectors.enumFields);
       }
       return Promise.resolve(null);
     }, expectedError.code);
+    expect(transport.rawQueries.length).assertEqual(0);
     return;
   }
 
   let firstPage: TkwfPagedResponse<FixtureEntity> | null = null;
   for (const step of vector.steps) {
-    const op = step.op;
-    if (op === 'where') {
-      builder.addPredicateFilter(filterForStep(step));
-    } else if (op === 'orderBy') {
-      builder.applyOrderByField(step.field ?? '', step.direction ?? 'asc');
-    } else if (op === 'thenBy') {
-      builder.applyThenByField(step.field ?? '', step.direction ?? 'asc');
-    } else if (op === 'select') {
-      builder.setSelectedFields(step.fields === null ? [] : step.fields);
-    } else if (op === 'page') {
-      builder.applyPage(
-        mustNumber(step.numberValue, 'page.number'),
-        mustNumber(step.size, 'page.size'),
-      );
-    } else if (op === 'take') {
-      builder.applyTake(mustNumber(step.count, 'take.count'));
-    } else if (op === 'nextPage') {
-      builder.advancePage(step.size);
-    } else if (op === 'toPage') {
+    if (step.op === 'toPage') {
       const page = await builder.executePage();
       if (firstPage === null) {
         firstPage = page;
       }
     } else {
-      throw new Error('Unsupported fixture step: ' + op);
+      applyQueryBuilderStep(builder, step, vectors.enumFields);
     }
   }
 
@@ -636,4 +613,32 @@ async function runQueryBuilderCase(
     expect(builder.compileGraphQLCountMode()).assertEqual(expectedCountDocument);
   }
   expect(transport.rawQueries.length).assertEqual(0);
+}
+
+function applyQueryBuilderStep(
+  builder: FixtureQb,
+  step: QueryStep,
+  enumFields: Array<string>,
+): void {
+  const op = step.op;
+  if (op === 'where') {
+    builder.addPredicateFilter(filterForStep(step, enumFields));
+  } else if (op === 'orderBy') {
+    builder.applyOrderByField(step.field ?? '', step.direction ?? 'asc');
+  } else if (op === 'thenBy') {
+    builder.applyThenByField(step.field ?? '', step.direction ?? 'asc');
+  } else if (op === 'select') {
+    builder.setSelectedFields(step.fields === null ? [] : step.fields);
+  } else if (op === 'page') {
+    builder.applyPage(
+      mustNumber(step.numberValue, 'page.number'),
+      mustNumber(step.size, 'page.size'),
+    );
+  } else if (op === 'take') {
+    builder.applyTake(mustNumber(step.count, 'take.count'));
+  } else if (op === 'nextPage') {
+    builder.advancePage(step.size);
+  } else {
+    throw new Error('Unsupported fixture step: ' + op);
+  }
 }

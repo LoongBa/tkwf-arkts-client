@@ -1,275 +1,541 @@
 import {
-  AssetSessionStorage,
   DomainClientError,
+  PredicateNode,
+  RpcEventData,
+  SortNode,
   TkwfAuthState,
   TkwfAuthStateKind,
-  TkwfHost,
-  TkwfOptions,
+  TkwfCallOptions,
+  TkwfCancelToken,
+  TkwfErrorCodes,
+  TkwfLoginAsOptions,
 } from 'tkwf_sdk';
 import {
   CreateStoreArgs,
   ListStoresArgs,
-  MerchantApi,
+  StoreInfoDto,
+  StoreRankingView,
   StoreRankingViewFields,
+  StoreRankingViewQueryBuilder,
+  StoreStatusEnum,
 } from '../contract/Index';
+import { DemoErrorInfo, describeDemoError } from '../common/DemoErrorPresenter';
+import { DemoHostStore } from '../common/DemoHostStore';
+import { DemoScenario, DemoScenarioState } from '../common/DemoHttpClient';
 
-function describeError(err: Object): string {
-  if (err instanceof DomainClientError) {
-    return err.code + ': ' + err.message;
-  }
-  if (err instanceof Error) {
-    return err.message;
-  }
-  return String(err);
-}
+const PAGE_SIZE: number = 10;
+const CALL_TIMEOUT_MS: number = 10000;
 
 @Entry
 @Component
 struct Index {
   @State status: string = 'Booting…';
   @State userName: string = '';
-  @State stores: Array<string> = [];
-  @State ranking: Array<string> = [];
-  @State errorText: string = '';
+  @State authenticated: boolean = false;
+  @State stores: Array<StoreInfoDto> = [];
+  @State ranking: Array<StoreRankingView> = [];
+  @State totalCount: number = 0;
+  @State storePage: number = 1;
+  @State rankingHasNext: boolean = false;
+  @State errorCode: string = '';
+  @State errorMessage: string = '';
+  @State traceId: string = '';
+  @State retryAfter: number = 0;
   @State busy: boolean = false;
+  @State searchText: string = '';
+  @State newStoreName: string = '';
+  @State newStoreAmount: string = '';
+  @State eventLog: string = '';
+  @State scenario: DemoScenario = DemoScenario.Normal;
 
-  private host: TkwfHost | null = null;
-  private api: MerchantApi | null = null;
   private unsubscribeAuth: (() => void) | null = null;
+  private unsubscribeEvent: (() => void) | null = null;
+  private activeCancel: TkwfCancelToken | null = null;
+  private searchTimerId: number = -1;
+  private rankingBuilder: StoreRankingViewQueryBuilder | null = null;
 
   aboutToAppear(): void {
-    this.start();
+    this.startup();
   }
 
   aboutToDisappear(): void {
-    const unsubscribe = this.unsubscribeAuth;
-    this.unsubscribeAuth = null;
-    if (unsubscribe !== null) {
-      unsubscribe();
+    if (this.unsubscribeAuth !== null) {
+      this.unsubscribeAuth();
+      this.unsubscribeAuth = null;
     }
-    const host = this.host;
-    this.host = null;
-    this.api = null;
-    if (host !== null) {
-      host.dispose().catch((err: Object): void => {
-        console.error('TkwfHost dispose failed: ' + describeError(err));
-      });
+    if (this.unsubscribeEvent !== null) {
+      this.unsubscribeEvent();
+      this.unsubscribeEvent = null;
     }
+    if (this.searchTimerId >= 0) {
+      clearTimeout(this.searchTimerId);
+      this.searchTimerId = -1;
+    }
+    if (this.activeCancel !== null) {
+      this.activeCancel.cancel('page-disappear');
+      this.activeCancel = null;
+    }
+    // The host is owned by EntryAbility, not by this page.
   }
 
-  private async start(): Promise<void> {
-    this.busy = true;
-    this.errorText = '';
+  private async startup(): Promise<void> {
+    this.begin('Restoring session…');
     try {
-      // ── Host creation (no IO in constructor) ──
-      // Replace with the real gateway endpoint. Session blob goes to Asset
-      // Store Kit; for demo simplicity plaintext login is enabled here.
-      const options = new TkwfOptions('https://example.test/graphql');
-      options.useSecureLogin = false;
-      options.storage = new AssetSessionStorage('tkwf.sample.');
-      const host = new TkwfHost('session', options);
-      this.host = host;
-
-      // Generated API aggregate: credentials/tenant resolve per call, so the
-      // api object stays valid across login/logout.
-      const api = MerchantApi.fromHost(host);
-      this.api = api;
-
+      DemoHostStore.init();
+      const host = DemoHostStore.getHost();
       this.unsubscribeAuth = host.onAuthStateChanged((state: TkwfAuthState): void => {
-        if (state.kind === TkwfAuthStateKind.SessionKey) {
-          this.userName = state.userName === null ? '(unknown)' : state.userName;
-        } else {
-          this.userName = '';
-        }
+        this.applyAuthState(state);
       });
-
-      await host.bootstrap();
+      this.unsubscribeEvent = host.onEvent('StoreCreated', (event: RpcEventData): void => {
+        this.eventLog = event.name + ' @ ' + event.timestamp;
+      });
+      await DemoHostStore.bootstrap();
+      this.applyAuthState(host.authState);
       this.status = 'Ready';
+      if (host.isAuthenticated) {
+        await this.loadStores(true);
+      }
     } catch (err) {
-      this.errorText = describeError(err as Object);
-      this.status = 'Bootstrap failed';
+      this.showError(err as Object);
+      this.status = 'Startup failed';
     } finally {
       this.busy = false;
     }
   }
 
-  private async login(): Promise<void> {
-    const host = this.host;
-    if (host === null) {
+  private applyAuthState(state: TkwfAuthState): void {
+    if (state.kind === TkwfAuthStateKind.SessionKey) {
+      this.authenticated = true;
+      this.userName = state.userName === null ? 'demo user' : state.userName;
       return;
     }
+    this.authenticated = false;
+    this.userName = '';
+    if (state.kind === TkwfAuthStateKind.Unauthenticated) {
+      this.stores = [];
+      this.ranking = [];
+      this.totalCount = 0;
+      this.storePage = 1;
+      this.rankingBuilder = null;
+    }
+  }
+
+  private begin(message: string): void {
     this.busy = true;
-    this.errorText = '';
+    this.status = message;
+    this.errorCode = '';
+    this.errorMessage = '';
+    this.traceId = '';
+    this.retryAfter = 0;
+  }
+
+  private showError(err: Object): void {
+    const info: DemoErrorInfo = describeDemoError(err);
+    this.errorCode = info.code;
+    this.errorMessage = info.message;
+    this.traceId = info.traceId;
+    this.retryAfter = info.retryAfterSeconds === null ? 0 : info.retryAfterSeconds;
+  }
+
+  private async login(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.begin('Signing in…');
     try {
-      // Demo only: useSecureLogin=false above. Production defaults to secure
-      // login (challenge + PBKDF2 + HMAC) via host.guest.loginAs().
-      await host.guest.loginAs('admin', 'demo-password');
-      this.status = 'Logged in';
+      const loginOptions = new TkwfLoginAsOptions();
+      loginOptions.onProgress = (phase: string): void => {
+        this.status = 'Secure login: ' + phase;
+      };
+      await DemoHostStore.getHost().guest.loginAs('demo', 'demo', loginOptions);
+      this.status = 'Signed in';
+      await this.loadStores(true);
     } catch (err) {
-      this.errorText = describeError(err as Object);
+      this.showError(err as Object);
+      this.status = 'Login failed';
     } finally {
       this.busy = false;
     }
   }
 
   private async logout(): Promise<void> {
-    const host = this.host;
-    if (host === null) {
+    if (this.busy) {
       return;
     }
-    this.busy = true;
-    this.errorText = '';
+    this.begin('Signing out…');
     try {
-      await host.guest.logout();
-      this.stores = [];
-      this.ranking = [];
-      this.status = 'Logged out';
+      await DemoHostStore.getHost().guest.logout();
+      this.status = 'Signed out';
     } catch (err) {
-      this.errorText = describeError(err as Object);
+      this.showError(err as Object);
+      this.status = 'Logout failed';
     } finally {
       this.busy = false;
     }
   }
 
-  private async loadStores(): Promise<void> {
-    const api = this.api;
-    if (api === null) {
-      return;
+  private scheduleSearch(): void {
+    if (this.searchTimerId >= 0) {
+      clearTimeout(this.searchTimerId);
     }
-    this.busy = true;
-    this.errorText = '';
+    this.searchTimerId = setTimeout((): void => {
+      this.searchTimerId = -1;
+      this.reloadStores();
+    }, 300);
+  }
+
+  private reloadStores(): void {
+    this.loadStores(true);
+  }
+
+  private cancelActive(): void {
+    const token = this.activeCancel;
+    if (token !== null) {
+      token.cancel('user-requested');
+      this.activeCancel = null;
+      this.status = 'Request cancelled';
+    }
+  }
+
+  private async loadStores(reset: boolean): Promise<void> {
+    const previous = this.activeCancel;
+    if (previous !== null) {
+      previous.cancel('superseded');
+      this.activeCancel = null;
+    }
+    const token = new TkwfCancelToken();
+    this.activeCancel = token;
+    if (reset) {
+      this.storePage = 1;
+    }
+    this.begin(reset ? 'Loading stores…' : 'Loading more stores…');
     try {
-      const args: ListStoresArgs = { page: 1, pageSize: 20 };
-      const response = await api.storeInfo.listStores(args);
-      const rows: Array<string> = [];
-      for (const node of response.nodes) {
-        rows.push(node.name + ' · ' + node.salesAmount + ' · ' + node.bizDate);
+      const args: ListStoresArgs = {
+        page: this.storePage,
+        pageSize: PAGE_SIZE,
+      };
+      const keyword = this.searchText.trim();
+      if (keyword.length > 0) {
+        args.name = keyword;
       }
-      this.stores = rows;
-      this.status = 'Loaded ' + response.totalCount.toString() + ' store(s)';
-    } catch (err) {
-      this.errorText = describeError(err as Object);
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  private async loadRankingPage(): Promise<void> {
-    const api = this.api;
-    if (api === null) {
-      return;
-    }
-    this.busy = true;
-    this.errorText = '';
-    try {
-      const query = api.storeRankingViewQuery();
-      query
-        .where((fields: StoreRankingViewFields) => fields.salesAmount.gte('1000.00'))
-        .orderBy((fields: StoreRankingViewFields) => fields.salesAmount.desc())
-        .page(1, 10);
-      const page = await query.toPage();
-      const rows: Array<string> = [];
-      for (const item of page.items) {
-        rows.push(item.storeName + ' · ' + item.salesAmount);
+      const options: TkwfCallOptions = {
+        cancelToken: token,
+        timeoutMs: CALL_TIMEOUT_MS,
+      };
+      const response = await DemoHostStore.getApi().storeInfo.listStores(args, options);
+      this.totalCount = response.totalCount;
+      if (reset) {
+        this.stores = response.nodes;
+      } else {
+        this.stores = this.stores.concat(response.nodes);
       }
-      this.ranking = rows;
-      this.status = 'Ranking page ' + page.pageNumber.toString() +
-        ' / ' + page.totalCount.toString() + ' row(s)';
+      this.status = 'Loaded ' + this.stores.length.toString() + ' / ' +
+        this.totalCount.toString() + ' store(s)';
     } catch (err) {
-      this.errorText = describeError(err as Object);
+      if (!(err instanceof DomainClientError && err.code === TkwfErrorCodes.cancelled)) {
+        this.showError(err as Object);
+        this.status = 'Load failed';
+      }
+    } finally {
+      if (this.activeCancel === token) {
+        this.activeCancel = null;
+      }
+      this.busy = false;
+    }
+  }
+
+  private async loadMore(): Promise<void> {
+    if (this.busy || this.stores.length >= this.totalCount) {
+      return;
+    }
+    this.storePage = this.storePage + 1;
+    await this.loadStores(false);
+  }
+
+  private async loadRanking(reset: boolean): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.begin(reset ? 'Loading ranking…' : 'Loading ranking page 2…');
+    try {
+      let builder = this.rankingBuilder;
+      if (reset || builder === null) {
+        builder = DemoHostStore.getApi().storeRankingViewQuery();
+        const keyword = this.searchText.trim();
+        if (keyword.length > 0) {
+          builder.where((fields: StoreRankingViewFields): PredicateNode<StoreRankingViewFields> =>
+            fields.storeName.contains(keyword));
+        }
+        builder
+          .orderBy((fields: StoreRankingViewFields): SortNode => fields.salesAmount.desc())
+          .page(1, PAGE_SIZE);
+        this.rankingBuilder = builder;
+      } else {
+        builder.nextPage(PAGE_SIZE);
+      }
+      if (builder === null) {
+        return;
+      }
+      const options: TkwfCallOptions = { timeoutMs: CALL_TIMEOUT_MS };
+      const page = await builder.toPage(options);
+      this.ranking = page.items;
+      this.rankingHasNext = page.pageInfo !== null ? page.pageInfo.hasNextPage : false;
+      this.status = 'Ranking page ' + page.pageNumber.toString() + ' / ' +
+        page.totalCount.toString() + ' row(s)';
+    } catch (err) {
+      this.showError(err as Object);
+      this.status = 'Ranking failed';
     } finally {
       this.busy = false;
     }
   }
 
-  private async createSampleStore(): Promise<void> {
-    const api = this.api;
-    if (api === null) {
+  private async createStore(): Promise<void> {
+    if (this.busy) {
       return;
     }
-    this.busy = true;
-    this.errorText = '';
+    const name = this.newStoreName.trim();
+    if (name.length === 0) {
+      this.status = 'Enter a store name first';
+      return;
+    }
+    this.begin('Creating store…');
     try {
       const args: CreateStoreArgs = {
-        name: 'Demo Store',
-        salesAmount: '12345.67',
-        openedAt: '2026-01-01T00:00:00.000Z',
-        bizDate: '2026-01-01',
-        tags: ['sample'],
+        name: name,
+        status: StoreStatusEnum.Active,
+        tags: ['demo'],
       };
-      const created = await api.storeInfo.createStore(args);
-      this.status = 'Created store ' + created.id.toString();
+      // Known issue: the current ArkTS runtime encodes Decimal as a JSON
+      // string, which HotChocolate rejects in variables. The mock accepts it;
+      // keep the field empty when testing a real backend until the framework
+      // Decimal scalar is fixed (see docs/Arkts).
+      const amount = this.newStoreAmount.trim();
+      if (amount.length > 0) {
+        args.salesAmount = amount;
+      }
+      const options: TkwfCallOptions = {
+        idempotencyKey: 'demo-create-' + Date.now().toString(),
+        timeoutMs: CALL_TIMEOUT_MS,
+      };
+      const created = await DemoHostStore.getApi().storeInfo.createStore(args, options);
+      this.stores = [created].concat(this.stores);
+      this.totalCount = this.totalCount + 1;
+      this.newStoreName = '';
+      this.newStoreAmount = '';
+      this.status = 'Created ' + created.name;
     } catch (err) {
-      this.errorText = describeError(err as Object);
+      this.showError(err as Object);
+      this.status = 'Create failed';
     } finally {
       this.busy = false;
     }
+  }
+
+  private setScenario(value: DemoScenario): void {
+    DemoScenarioState.current = value;
+    this.scenario = value;
+    this.status = 'Scenario: ' + value.toString();
   }
 
   build() {
-    Column({ space: 12 }) {
-      Text('TKWF ArkTS Sample')
+    Column({ space: 10 }) {
+      Text('TKWF ArkTS Demo')
         .fontSize(22)
         .fontWeight(FontWeight.Bold)
       Text('Status: ' + this.status)
-        .fontSize(14)
-      Text(this.userName.length > 0 ? 'User: ' + this.userName : 'Not logged in')
-        .fontSize(14)
+        .fontSize(13)
+      Text(this.authenticated ? 'Signed in as ' + this.userName : 'Not signed in')
+        .fontSize(13)
+        .fontColor(this.authenticated ? '#2e7d32' : '#b26a00')
 
-      Row({ space: 8 }) {
-        Button('Login')
-          .enabled(!this.busy)
-          .onClick((): void => {
-            this.login();
+      if (!this.authenticated) {
+        Column({ space: 8 }) {
+          Text('This sample runs against a built-in mock HTTP client by default. ' +
+            'Edit DemoConfig.useMockTransport/endpoint to test a real TKWF WebApi.')
+            .fontSize(12)
+            .fontColor('#555555')
+          Button('Sign in (demo/demo)')
+            .width('100%')
+            .enabled(!this.busy)
+            .onClick((): void => {
+              this.login();
+            })
+        }
+        .padding(12)
+        .borderRadius(8)
+        .backgroundColor('#f3f4f6')
+        .width('100%')
+      } else {
+        Row({ space: 8 }) {
+          Button('Sign out')
+            .enabled(!this.busy)
+            .onClick((): void => {
+              this.logout();
+            })
+          Button('Cancel request')
+            .enabled(this.busy)
+            .onClick((): void => {
+              this.cancelActive();
+            })
+        }
+
+        Row({ space: 8 }) {
+          TextInput({ placeholder: 'Search store name', text: this.searchText })
+            .layoutWeight(1)
+            .onChange((value: string): void => {
+              this.searchText = value;
+              this.scheduleSearch();
+            })
+          Button('Search')
+            .enabled(!this.busy)
+            .onClick((): void => {
+              this.reloadStores();
+            })
+        }
+
+        Row({ space: 8 }) {
+          Button('Load more')
+            .enabled(!this.busy && this.stores.length < this.totalCount)
+            .onClick((): void => {
+              this.loadMore();
+            })
+          Button('Ranking')
+            .enabled(!this.busy)
+            .onClick((): void => {
+              this.loadRanking(true);
+            })
+          Button('Next ranking page')
+            .enabled(!this.busy && this.rankingHasNext)
+            .onClick((): void => {
+              this.loadRanking(false);
+            })
+        }
+
+        Row({ space: 8 }) {
+          TextInput({ placeholder: 'New store name', text: this.newStoreName })
+            .layoutWeight(1)
+            .onChange((value: string): void => {
+              this.newStoreName = value;
+            })
+          TextInput({ placeholder: 'Amount (optional)', text: this.newStoreAmount })
+            .layoutWeight(1)
+            .onChange((value: string): void => {
+              this.newStoreAmount = value;
+            })
+          Button('Create')
+            .enabled(!this.busy)
+            .onClick((): void => {
+              this.createStore();
+            })
+        }
+
+        Text('Mock scenario: ' + this.scenario.toString())
+          .fontSize(12)
+        Row({ space: 6 }) {
+          Button('401').fontSize(12).onClick((): void => {
+            this.setScenario(DemoScenario.Unauthorized);
           })
-        Button('Logout')
-          .enabled(!this.busy)
-          .onClick((): void => {
-            this.logout();
+          Button('429').fontSize(12).onClick((): void => {
+            this.setScenario(DemoScenario.RateLimited);
           })
+          Button('Validation').fontSize(12).onClick((): void => {
+            this.setScenario(DemoScenario.Validation);
+          })
+          Button('500').fontSize(12).onClick((): void => {
+            this.setScenario(DemoScenario.ServerError);
+          })
+          Button('Reset').fontSize(12).onClick((): void => {
+            this.setScenario(DemoScenario.Normal);
+          })
+        }
+
+        if (this.eventLog.length > 0) {
+          Text('Event: ' + this.eventLog)
+            .fontSize(12)
+            .fontColor('#6a1b9a')
+        }
       }
 
-      Row({ space: 8 }) {
-        Button('Load stores')
-          .enabled(!this.busy)
-          .onClick((): void => {
-            this.loadStores();
-          })
-        Button('Ranking page')
-          .enabled(!this.busy)
-          .onClick((): void => {
-            this.loadRankingPage();
-          })
-        Button('Create sample')
-          .enabled(!this.busy)
-          .onClick((): void => {
-            this.createSampleStore();
-          })
-      }
-
-      if (this.errorText.length > 0) {
-        Text(this.errorText)
-          .fontSize(13)
-          .fontColor('#c62828')
+      if (this.errorCode.length > 0) {
+        Column({ space: 4 }) {
+          Text('Error ' + this.errorCode)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#c62828')
+          Text(this.errorMessage)
+            .fontSize(12)
+            .fontColor('#c62828')
+          if (this.traceId.length > 0) {
+            Text('traceId: ' + this.traceId)
+              .fontSize(11)
+              .fontColor('#888888')
+          }
+          if (this.retryAfter > 0) {
+            Text('Retry after ' + this.retryAfter.toFixed(0) + 's')
+              .fontSize(12)
+              .fontColor('#c62828')
+          }
+        }
+        .padding(10)
+        .borderRadius(8)
+        .backgroundColor('#fff1f0')
+        .width('100%')
       }
 
       List({ space: 6 }) {
-        ForEach(this.stores, (row: string, index: number) => {
+        ListItem() {
+          Text('Stores (' + this.stores.length.toString() + '/' +
+            this.totalCount.toString() + ')')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+        }
+        ForEach(this.stores, (item: StoreInfoDto) => {
           ListItem() {
-            Text(row).fontSize(14)
+            Column({ space: 2 }) {
+              Text(item.name)
+                .fontSize(14)
+              Text('id ' + item.id.toString() + ' · ' + item.salesAmount + ' · ' +
+                (item.status === StoreStatusEnum.Active ? 'Active' : 'Closed'))
+                .fontSize(12)
+                .fontColor('#666666')
+            }
+            .alignItems(HorizontalAlign.Start)
+            .width('100%')
           }
-        }, (row: string, index: number) => index.toString() + ':' + row)
-        ForEach(this.ranking, (row: string, index: number) => {
+        }, (item: StoreInfoDto): string => item.id.toString())
+        if (this.stores.length === 0) {
           ListItem() {
-            Text(row).fontSize(14)
+            Text('No stores yet. Sign in and press Search.')
+              .fontSize(13)
+              .fontColor('#888888')
           }
-        }, (row: string, index: number) => index.toString() + ':' + row)
+        }
+        ListItem() {
+          Text('Ranking')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+        }
+        ForEach(this.ranking, (item: StoreRankingView) => {
+          ListItem() {
+            Text(item.storeName + ' · ' + item.salesAmount + ' · orders ' +
+              item.orderCount.toString())
+              .fontSize(13)
+          }
+        }, (item: StoreRankingView): string => 'ranking-' + item.id.toString())
+        if (this.ranking.length === 0) {
+          ListItem() {
+            Text('No ranking rows yet. Press Ranking.')
+              .fontSize(13)
+              .fontColor('#888888')
+          }
+        }
       }
-        .layoutWeight(1)
-        .width('100%')
-    }
-      .padding(24)
+      .layoutWeight(1)
       .width('100%')
-      .height('100%')
+    }
+    .padding(16)
+    .width('100%')
+    .height('100%')
   }
 }

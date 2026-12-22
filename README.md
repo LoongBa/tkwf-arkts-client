@@ -25,7 +25,7 @@ tkwf-arkts-client/
 │  └─ scalar-vectors.json
 ├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
 ├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
-├─ tkwf_sdk/                       运行时 HAR（version 0.2.0；不含测试/页面）
+├─ tkwf_sdk/                       运行时 HAR（version 0.2.1；不含测试/页面）
 │  ├─ Index.ets                    唯一公共 barrel（显式 export）
 │  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
 │  └─ src/main/ets/
@@ -38,11 +38,12 @@ tkwf-arkts-client/
       ├─ oh-package.json5（依赖本地 HAR `file:../../../tkwf_sdk`）
       ├─ src/main/ets/contract/*.ets         ← emit-arkts 生成 9 文件（入库，--check 门禁）
       ├─ src/main/ets/{entryability,pages}
+      ├─ src/main/ets/common/                 DemoHostStore / DemoConfig / DemoHttpClient / DemoErrorPresenter
       ├─ src/main/resources/rawfile/*.json   ← sync-fixtures.mjs 生成
       ├─ src/test/List.test.ets              本地单测入口（hvigorw test）
       └─ src/ohosTest/
          ├─ module.json5                     ohosTest 外壳（hvigor CLI 必需）
-         └─ ets/{support/*,test/*.test.ets}  4 套件：CrossSdkFixture / ScalarBoundary / HostAndSession / GeneratedContract
+         └─ ets/{support/*,test/*.test.ets}  6 套件：CrossSdkFixture / ScalarBoundary / QueryBuilderEnum / HostAndSession / GeneratedContract / DemoHttpClient
 ```
 
 ## 代码生成（只消费共享 IR）
@@ -90,9 +91,28 @@ node scripts/sync-sdk-exports.mjs           # 重新生成该 fixture（需两�
 
 `emit-arkts` / `emit-arkts-error-codes` 不接受 `--config`；所有 config 已由 `extract` 写入 IR（单一事实源）。`--check` 比较期望 9 文件的逐字节内容，并拒绝多余 `.ets`；写入模式仅清理带 `GENERATED — DO NOT EDIT. generator=tkwf_arkts_codegen` 标记的过期文件，外来 `.ets` 保留并报错退出。
 
+## 示例 App（Demo UI）
+
+`examples/merchant_app` 不只是编译样例，已提供可交互的 Stage 模型示例：
+
+- **应用级 Host**：`EntryAbility` 创建 `TkwfHost`（`common/DemoHostStore.ets`），页面只订阅/退订，不在 `aboutToDisappear` dispose Host；`bootstrap()` 冷启动单飞。
+- **离线可跑**：`common/DemoHttpClient.ets` 实现 `TkwfHttpClient`，只替换网络层，仍走真实 SDK 的 GraphQL 构建、变量编码、错误映射、重试/取消与事件解析。`common/DemoConfig.ets` 的 `useMockTransport` 改为 `false` 并设置 `endpoint` 即可切真实 WebApi。
+- **演示面**：登录/登出（默认安全登录 Challenge→PBKDF2→HMAC，mock 已实现）、会话恢复、搜索防抖 + 取消、分页加载、QueryBuilder 排序分页、创建（幂等键）、401/429/校验/500 场景、`extensions.tkwf.events` 事件订阅、`DomainClientError` 按 code 展示。
+- **已知限制**：`salesAmount` 输入为可选并默认留空——当前 ArkTS 运行时把 Decimal 编码成 JSON 字符串，真实 HotChocolate 会拒绝（Decimal 线形态统一留待后续迭代，见框架仓对应方案）。枚举过滤已修复（v4.10.179）：枚举字段走 `EnumFieldOperators` 输出裸 GraphQL 字面量（无引号），非法枚举名在构造谓词时以 `INVALID_ARGUMENT` fail-loud；普通字符串仍加引号。详见框架仓 `docs/Arkts/ArkTS鸿蒙支持现状复查与执行指导-2026-12-22.md`。
+
 ## 本地验证（DevEco Studio 26.0.0 自带 CLI）
 
 前提：DevEco Studio 26.0.0.865（hvigor 6.26.9 / ohpm 26.0.0.630 / node 24.14.1）；`DEVECO_SDK_HOME=F:\_Dev\DevEcoStudio\sdk`，并将 `tools\node`、`tools\ohpm\bin`、`tools\hvigor\bin` 加入 `PATH`。
+
+> `devecocli build` 会拒绝 `examples/merchant_app` 对 `tkwf_sdk` 的 `file:../../../tkwf_sdk` 引用（提示 `Path escapes project root`）。本仓示例请在 `examples/merchant_app` 下直接使用 `hvigorw`（或 DevEco Studio 打开示例工程），不要用 `devecocli build`。
+
+一键构建（推荐，自动设置 `DEVECO_SDK_HOME`/`PATH`）：
+
+```powershell
+pwsh scripts/build-example.ps1
+```
+
+或手动执行：
 
 ```powershell
 cd examples\merchant_app
@@ -107,7 +127,8 @@ hvigorw test --mode module -p module=entry@default -p product=default -p buildMo
 当前本地验证结果（2026-12-22）：
 - `entry` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（17 个非错误警告：`storage.ets` 7 处 `Function may throw exceptions`、`crypto.ets` 10 处 syscap 提示）。
 - `entry@ohosTest` HAP：**BUILD SUCCESSFUL，0 ArkTS 错误**（18 个警告 = 上述 17 处 + `FixtureSupport.ets` 1 处）。
-- `hvigorw test`：**Tests run: 144, Failure: 0, Error: 0, Pass: 144, Ignore: 0**（CrossSdkFixture 87 + ScalarBoundary 36 + HostAndSession 15 + GeneratedContract 6）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+- `hvigorw test`：**Tests run: 164, Failure: 0, Error: 0, Pass: 164, Ignore: 0**（CrossSdkFixture 90 + ScalarBoundary 36 + QueryBuilderEnum 12 + HostAndSession 15 + GeneratedContract 6 + DemoHttpClient 5）。Previewer 本地单测对原生 Kit 做 automock，不能验证真机原生行为。
+- **模拟器走查（2026-12-22）**：HarmonyOS 6.1.1(24) tablet 上完成登录/分页/搜索/创建+事件/401/429/400/500/Asset 会话恢复（force-stop/relaunch 后仍登录）；证据见框架仓 `docs/Arkts/ArkTS鸿蒙示例-模拟器走查证据-2026-12-22.md`。模拟器可直接安装未签名 HAP；真机仍需签名。
 
 ## CI（公开仓）
 
@@ -136,6 +157,12 @@ DevEco 编译（`entry`/`entry@ohosTest` HAP）与 Hypium/`onDeviceTest` 需要 
 - `cross-sdk-vectors.json` 升 **`fixtureVersion: 3`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：新增 `callOptions`（timeout 校验/租户三态/取消与超时 first-wins/退避期间超时或取消向量）与 `retry` 的 direct `idempotencyKey` 向量；rawfile/`fixture_embedded.ets` 已同步。
 - `tkwf_sdk` **0.2.0 保持不 bump**（`tkwf_sdk/src` 零改动；本迭代仅测试/fixture/README 变更）；`TkwfCallOptions` 既有的 `timeoutMs`/`cancelToken`/`tenantId`/`idempotencyKey` 语义经共享 fixture 补齐回归。
 - 新增 `CountingCancelToken` 清理断言（成功/超时后 `onCancel` 活动监听归零）；`hvigorw test` **144/144**、契约三条 `--check` 与导出名 152 仍通过。
+
+## v4.10.179（枚举字面量修复与共享夹具 v4）
+
+- `cross-sdk-vectors.json` 升 **`fixtureVersion: 4`**（与 `tkwf-tsclient`/`tkwf-dart-client` 字节一致）：`queryBuilder` 新增 `enumFields: ["status"]`；`full chain` 与 `count mode` 枚举期望改为无引号 `Active`；新增 `enum in list`（`in: [Active, Pending]`）、非法枚举名 `Bad-Name`（`expectedError.code = INVALID_ARGUMENT`，where 构造期抛出）与普通字符串 `userName.eq("Active")` 仍加引号三个用例；rawfile/`fixture_embedded.ets` 已同步。
+- `tkwf_sdk` **0.2.1**：`query_builder_types.ets` 新增**非公开**导出类 `GraphQLRawLiteral`（仅模块内相对导入，`Index.ets` 导出保持 152 项）；`EnumFieldOperators.eq/neq/inList/notInList` 包装原始字面量并在构造期按 GraphQL Name `^[_A-Za-z][_0-9A-Za-z]*$` 校验，非法立即抛 `DomainClientError(INVALID_ARGUMENT)`；`toHCWhereCondition`/`formatScalar` 在对象递归前识别原始字面量、按 `kind` 二次校验（未知 `kind` fail-loud，不落 `String(value)` 兜底）并输出无引号 token；普通 `StringFieldOperators` 仍加引号；`cloneBuilder` 深拷贝保留原始字面量。
+- 示例测试：`FixtureSupport` 解析 `queryBuilder.enumFields` 并在 `filterForStep(step, enumFields)` 对枚举字段走公开导出的 `EnumFieldOperators<FixtureEntity, string>`；`CrossSdkFixture` 的 `expectedError` 分支支持任意同步步骤（where 构造期错误捕获并校验 code）；新增 `QueryBuilderEnum.test.ets`（12 项）；`hvigorw test` **164/164**；契约 `emit-arkts --check`（9 文件）与 `sync-sdk-exports --check`（152）通过。
 
 ## 已知边界（不承诺）
 

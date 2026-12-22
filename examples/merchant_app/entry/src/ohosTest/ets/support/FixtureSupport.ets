@@ -7,6 +7,7 @@ import { abilityDelegatorRegistry } from '@kit.TestKit';
 import { CROSS_SDK_VECTORS_JSON, SCALAR_VECTORS_JSON } from './fixture_embedded';
 import {
   DomainClientError,
+  EnumFieldOperators,
   QueryBuilderBase,
   TkwfAuthCredentials,
   TkwfCancelToken,
@@ -599,11 +600,18 @@ export class QueryBuilderCase {
 export class QueryBuilderVectors {
   readonly resolverField: string;
   readonly defaultFields: Array<string>;
+  readonly enumFields: Array<string>;
   readonly cases: Array<QueryBuilderCase>;
 
-  constructor(resolverField: string, defaultFields: Array<string>, cases: Array<QueryBuilderCase>) {
+  constructor(
+    resolverField: string,
+    defaultFields: Array<string>,
+    enumFields: Array<string>,
+    cases: Array<QueryBuilderCase>,
+  ) {
     this.resolverField = resolverField;
     this.defaultFields = defaultFields;
+    this.enumFields = enumFields;
     this.cases = cases;
   }
 }
@@ -682,17 +690,69 @@ export function parseQueryBuilderVectors(root: WireObject): QueryBuilderVectors 
       ));
     }
   }
+  const rawEnumFields = config['enumFields'];
+  const enumFields = rawEnumFields === null || rawEnumFields === undefined
+    ? []
+    : stringArrayFrom(rawEnumFields, 'queryBuilder.enumFields');
   return new QueryBuilderVectors(
     readString(config['resolverField'], 'queryBuilder.resolverField'),
     stringArrayFrom(config['defaultFields'], 'queryBuilder.defaultFields'),
+    enumFields,
     cases,
   );
 }
 
+function enumStepScalar(step: QueryStep, operator: string): string {
+  const value = step.hasValue ? step.value : null;
+  if (typeof value !== 'string') {
+    throw new Error('Fixture enum "' + operator + '" step requires a string value.');
+  }
+  return value as string;
+}
+
+function enumStepList(step: QueryStep, operator: string): Array<string> {
+  const value = step.hasValue ? step.value : null;
+  if (!Array.isArray(value)) {
+    throw new Error('Fixture enum "' + operator + '" step requires an array of strings.');
+  }
+  return stringArrayFrom(value, 'step.value');
+}
+
+function enumFilterForStep(step: QueryStep, field: string, operator: string): WireObject {
+  const fields = new FixtureEntity(0, '');
+  const operators = new EnumFieldOperators<FixtureEntity, string>(
+    field,
+    fields,
+    (value: string): string => value,
+  );
+  if (operator === 'eq') {
+    return operators.eq(enumStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'neq') {
+    return operators.neq(enumStepScalar(step, operator)).toFilter();
+  }
+  if (operator === 'in') {
+    return operators.inList(enumStepList(step, operator)).toFilter();
+  }
+  if (operator === 'nin') {
+    return operators.notInList(enumStepList(step, operator)).toFilter();
+  }
+  if (operator === 'isNull') {
+    return operators.isNull().toFilter();
+  }
+  if (operator === 'isNotNull') {
+    return operators.isNotNull().toFilter();
+  }
+  throw new Error('Unsupported enum filter operator "' + operator + '" for field "' + field + '".');
+}
+
 /** Mirrors the Dart fixture driver's typed-operator DSL mapping. */
-export function filterForStep(step: QueryStep): WireObject {
+export function filterForStep(step: QueryStep, enumFields: Array<string>): WireObject {
   const operator = mustString(step.operator, 'step.operator');
   const field = mustString(step.field, 'step.field');
+  if (enumFields.indexOf(field) >= 0) {
+    return enumFilterForStep(step, field, operator);
+  }
   let compiledOperator = operator;
   if (operator === 'isNull' || operator === 'isFalse' || operator === 'isTrue') {
     compiledOperator = 'eq';

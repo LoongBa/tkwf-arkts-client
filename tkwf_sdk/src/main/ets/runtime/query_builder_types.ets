@@ -1,6 +1,56 @@
 import { DomainClientError, TkwfErrorCodes } from './error';
 import { WireObject } from './json_decode';
 
+const GRAPHQL_ENUM_LITERAL_KIND = 'enum';
+const GRAPHQL_DECIMAL_LITERAL_KIND = 'decimal';
+const GRAPHQL_ENUM_NAME_PATTERN = /^[_A-Za-z][_0-9A-Za-z]*$/;
+const GRAPHQL_DECIMAL_LITERAL_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Explicit raw GraphQL literal for filter values that must stay unquoted.
+ *
+ * `kind`: `'enum'` (GraphQL Name, emitted bare: `eq: Active`) or `'decimal'`
+ * (reserved for decimal unification; emitted as a decimal token). Values are
+ * validated in the constructor, so invalid values fail while the predicate
+ * is built (`where` callback), not when the request is sent.
+ */
+export class GraphQLRawLiteral {
+  readonly kind: string;
+  readonly value: string;
+
+  constructor(kind: string, value: string) {
+    GraphQLRawLiteral.validate(kind, value);
+    this.kind = kind;
+    this.value = value;
+  }
+
+  /** Validates `kind`/`value`; `formatScalar` re-runs it as a depth check. */
+  static validate(kind: string, value: string): void {
+    if (kind === GRAPHQL_ENUM_LITERAL_KIND) {
+      if (!GRAPHQL_ENUM_NAME_PATTERN.test(value)) {
+        throw new DomainClientError(
+          "QueryBuilder: invalid GraphQL enum literal '" + value + "' (expected a GraphQL Name).",
+          TkwfErrorCodes.invalidArgument,
+        );
+      }
+      return;
+    }
+    if (kind === GRAPHQL_DECIMAL_LITERAL_KIND) {
+      if (!GRAPHQL_DECIMAL_LITERAL_PATTERN.test(value)) {
+        throw new DomainClientError(
+          "QueryBuilder: invalid GraphQL decimal literal '" + value + "'.",
+          TkwfErrorCodes.invalidArgument,
+        );
+      }
+      return;
+    }
+    throw new DomainClientError(
+      "QueryBuilder: unsupported GraphQL raw literal kind '" + kind + "'.",
+      TkwfErrorCodes.invalidArgument,
+    );
+  }
+}
+
 /** A predicate node or a callback resolving one against the fields facade. */
 export type PredicateInput<TFields> =
   PredicateNode<TFields> | ((fields: TFields) => PredicateNode<TFields>);
@@ -420,17 +470,27 @@ export class EnumFieldOperators<TFields, E> extends FieldOperators<TFields> {
   }
 
   eq(value: E): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'eq', this.toWire(value), this.fields);
+    return new LeafNode<TFields>(
+      this.field,
+      'eq',
+      new GraphQLRawLiteral(GRAPHQL_ENUM_LITERAL_KIND, this.toWire(value)),
+      this.fields,
+    );
   }
 
   neq(value: E): PredicateNode<TFields> {
-    return new LeafNode<TFields>(this.field, 'neq', this.toWire(value), this.fields);
+    return new LeafNode<TFields>(
+      this.field,
+      'neq',
+      new GraphQLRawLiteral(GRAPHQL_ENUM_LITERAL_KIND, this.toWire(value)),
+      this.fields,
+    );
   }
 
   inList(values: Array<E>): PredicateNode<TFields> {
     const wire: Array<Object | null> = [];
     for (const value of values) {
-      wire.push(this.toWire(value));
+      wire.push(new GraphQLRawLiteral(GRAPHQL_ENUM_LITERAL_KIND, this.toWire(value)));
     }
     return new LeafNode<TFields>(this.field, 'in', wire, this.fields);
   }
@@ -438,7 +498,7 @@ export class EnumFieldOperators<TFields, E> extends FieldOperators<TFields> {
   notInList(values: Array<E>): PredicateNode<TFields> {
     const wire: Array<Object | null> = [];
     for (const value of values) {
-      wire.push(this.toWire(value));
+      wire.push(new GraphQLRawLiteral(GRAPHQL_ENUM_LITERAL_KIND, this.toWire(value)));
     }
     return new LeafNode<TFields>(this.field, 'nin', wire, this.fields);
   }

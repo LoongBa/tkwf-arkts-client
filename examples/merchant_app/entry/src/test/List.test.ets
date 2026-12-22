@@ -4,13 +4,17 @@
 // and run on a device/emulator via `onDeviceTest`.
 
 import crossSdkFixtureTest from '../ohosTest/ets/test/CrossSdkFixture.test';
+import demoHttpClientTest from '../ohosTest/ets/test/DemoHttpClient.test';
 import generatedContractTest from '../ohosTest/ets/test/GeneratedContract.test';
 import hostAndSessionTest from '../ohosTest/ets/test/HostAndSession.test';
+import queryBuilderEnumTest from '../ohosTest/ets/test/QueryBuilderEnum.test';
 import scalarBoundaryTest from '../ohosTest/ets/test/ScalarBoundary.test';
 
 export default function testsuite(): void {
   crossSdkFixtureTest();
   scalarBoundaryTest();
+  queryBuilderEnumTest();
   hostAndSessionTest();
   generatedContractTest();
+  demoHttpClientTest();
 }
