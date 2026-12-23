@@ -257,6 +257,10 @@ export abstract class TkwfService {
     );
     const body = await this.context.executeRequest(request, options);
     try {
+      // v4.10.188 (C-1 / R1 M-4): raw-result transports (REST) return the flat DTO directly.
+      if (this.context.transport.isRawResult()) {
+        return decode(body);
+      }
       return decodeOperationField<T>(body, operation.field, decode);
     } catch (err) {
       if (err instanceof DomainClientError) {

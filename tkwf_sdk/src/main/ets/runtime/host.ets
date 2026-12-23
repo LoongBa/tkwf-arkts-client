@@ -4,14 +4,16 @@ import { DomainClientUser, TkwfHostBridge } from './domain_client_user';
 import { DomainClientError, TkwfErrorCodes } from './error';
 import { RpcEventData, TkwfEventBus } from './events';
 import { GraphQLTransport } from './graphql_transport';
+import { RestTransport, TkwfRestOperationMeta, TkwfRestPrefixDiagnosticsMode, TkwfRestPrefixDrift, TkwfRestTransportOptions } from './rest_transport';
 import { TkwfSession, TkwfSessionFormatError } from './session';
 import { InMemoryStorage, TkwfStorage } from './storage';
 import { TkwfAuthCredentials, TkwfHttpClient, TkwfRequestInterceptor, TkwfResponseContext, TkwfResponseInterceptor, TkwfSignHandler, TkwfTenantIdProvider, TkwfTransport, TkwfTransportOptions } from './transport';
 import { TkwfRetryConfig } from './retry';
 
-/** Transport selector for `TkwfHost` (first slice is GraphQL-only). */
+/** Transport selector for `TkwfHost` (GraphQL default; REST v4.10.188). */
 export enum TkwfTransportType {
   Graphql = 'graphql',
+  Rest = 'rest',
 }
 
 /**
@@ -57,6 +59,14 @@ export class TkwfOptions {
   heartbeat: TkwfHeartbeatConfig | null = null;
   tenantId: string | null = null;
   tenantIdProvider: TkwfTenantIdProvider | null = null;
+  // ── v4.10.188 (C-1): REST runtime options (endpoint must be host root URL) ──
+  restPathPrefix: string = '/api';
+  restUrlMap: Record<string, string> | null = null;
+  restOperations: Record<string, TkwfRestOperationMeta> | null = null;
+  restModulePrefixes: Record<string, string> | null = null;
+  restPrefixDiagnostics: TkwfRestPrefixDiagnosticsMode = TkwfRestPrefixDiagnosticsMode.Warn;
+  restPrefixManifestPath: string = '/_tk/rest-routing';
+  onRestPrefixDrift: ((drifts: Array<TkwfRestPrefixDrift>) => void) | null = null;
 
   constructor(endpoint: string = '') {
     this.endpoint = endpoint;
@@ -133,7 +143,24 @@ export class TkwfHost implements TkwfContextDelegate, TkwfHostBridge {
         this.eventBus.dispatch(events);
       }
     };
-    // First slice is GraphQL-only; a future REST transport plugs in here.
+    if (options.transportType === TkwfTransportType.Rest) {
+      const restOptions = new TkwfRestTransportOptions(options.endpoint);
+      restOptions.retry = options.retry;
+      restOptions.tenantId = options.tenantId;
+      restOptions.tenantIdProvider = options.tenantIdProvider;
+      restOptions.httpClient = options.httpClient;
+      restOptions.signHandler = options.onSign;
+      restOptions.onRequest = options.onRequest;
+      restOptions.onResponse = transportOptions.onResponse;
+      restOptions.pathPrefix = options.restPathPrefix;
+      restOptions.urlMap = options.restUrlMap;
+      restOptions.restOperations = options.restOperations;
+      restOptions.restModulePrefixes = options.restModulePrefixes;
+      restOptions.restPrefixDiagnostics = options.restPrefixDiagnostics;
+      restOptions.restPrefixManifestPath = options.restPrefixManifestPath;
+      restOptions.onRestPrefixDrift = options.onRestPrefixDrift;
+      return new RestTransport(restOptions);
+    }
     return new GraphQLTransport(transportOptions);
   }
 

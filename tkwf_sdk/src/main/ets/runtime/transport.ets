@@ -172,6 +172,15 @@ export class TkwfTransportOptions {
 export abstract class TkwfTransport {
   abstract execute(request: TkwfRequest): Promise<WireObject>;
 
+  /**
+   * v4.10.188 (C-1 / R1 M-4): raw-result capability — true when execute() returns the flat
+   * operation result (REST DTO) instead of a GraphQL `{data: {field: ...}}` envelope.
+   * `TkwfService` uses this explicit flag to decode flat bodies directly.
+   */
+  isRawResult(): boolean {
+    return false;
+  }
+
   /** Releases resources; idempotent. */
   async close(): Promise<void> {
     // Default: nothing to release.

@@ -6,12 +6,14 @@ import demoHttpClientTest from './DemoHttpClient.test';
 import generatedContractTest from './GeneratedContract.test';
 import hostAndSessionTest from './HostAndSession.test';
 import queryBuilderEnumTest from './QueryBuilderEnum.test';
+import restTransportTest from './RestTransport.test';
 import scalarBoundaryTest from './ScalarBoundary.test';
 
 export default function testsuite(): void {
   crossSdkFixtureTest();
   scalarBoundaryTest();
   queryBuilderEnumTest();
+  restTransportTest();
   hostAndSessionTest();
   generatedContractTest();
   demoHttpClientTest();

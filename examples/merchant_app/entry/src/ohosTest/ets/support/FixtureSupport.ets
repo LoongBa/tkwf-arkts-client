@@ -4,7 +4,7 @@
 
 import { util } from '@kit.ArkTS';
 import { abilityDelegatorRegistry } from '@kit.TestKit';
-import { CROSS_SDK_VECTORS_JSON, SCALAR_VECTORS_JSON } from './fixture_embedded';
+import { CROSS_SDK_VECTORS_JSON, SCALAR_VECTORS_JSON, REST_VECTORS_JSON } from './fixture_embedded';
 import {
   DomainClientError,
   DecimalFieldOperators,
@@ -49,6 +49,9 @@ export function fixtureText(fileName: string): string {
   }
   if (fileName === 'scalar-vectors.json') {
     return SCALAR_VECTORS_JSON;
+  }
+  if (fileName === 'rest-vectors.json') {
+    return REST_VECTORS_JSON;
   }
   throw new Error('Unknown fixture file "' + fileName + '".');
 }

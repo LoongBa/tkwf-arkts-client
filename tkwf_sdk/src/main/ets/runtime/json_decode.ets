@@ -50,7 +50,7 @@ export function tryParseJsonObject(text: string): WireObject | null {
 }
 
 /** Serialises a wire object using the ArkTS JSON extension (supports BigInt). */
-export function stringifyJson(value: WireObject): string {
+export function stringifyJson(value: Object): string {
   return JSON.stringify(value as Object);
 }
 

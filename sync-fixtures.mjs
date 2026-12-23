@@ -39,6 +39,7 @@ function readFixture(name) {
 const fixtures = [
   { file: 'cross-sdk-vectors.json', constName: 'CROSS_SDK_VECTORS_JSON' },
   { file: 'scalar-vectors.json', constName: 'SCALAR_VECTORS_JSON' },
+  { file: 'rest-vectors.json', constName: 'REST_VECTORS_JSON' },
 ];
 
 mkdirSync(rawfileDir, { recursive: true });

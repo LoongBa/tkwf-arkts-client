@@ -115,6 +115,17 @@ export {
 } from './src/main/ets/runtime/graphql_transport';
 
 export {
+  RestTransport,
+  TkwfRestTransportOptions,
+  TkwfRestPrefixDiagnosticsMode,
+  TkwfRestPrefixDrift,
+  TkwfRestRoutingManifest,
+  TkwfRestOperationMeta,
+  TkwfRestBinding,
+  diffRestRouting,
+} from './src/main/ets/runtime/rest_transport';
+
+export {
   TkwfContextDelegate,
   TkwfContext,
   TkwfService,

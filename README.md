@@ -4,12 +4,14 @@ TKWF ArkTS（HarmonyOS）客户端 SDK 独立仓（v4.10.170 / D07E P1 正式化
 
 **相关仓**：Dart/Flutter 客户端 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client)；TS 客户端与共享 IR 抽取器/TS emitter [`tkwf-tsclient`](https://github.com/LoongBa/tkwf-tsclient)；设计/指南见框架仓 `docs/D07E-RPC-ArkTS客户端SDK架构-设计方案.md`（v0.7）与 `docs/G07G-RPC-远程过程调用-ArkTS客户端-使用指南.md`。
 
-- `tkwf_sdk/` — 手写运行时 HAR（21 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
+- `tkwf_sdk/` — 手写运行时 HAR（22 runtime `.ets` + 生成的 `server_error_codes.ets` + `Index.ets`）。只使用 HarmonyOS 系统 Kit，无第三方运行时依赖。
 - `examples/merchant_app/` — 正式示例 App（GraphQL-only）；`entry/src/main/ets/contract/` 下 9 个契约文件由 `tkwf-tsclient` 的 ArkTS emitter 从共享 IR 生成。
 - `contracts/merchant/` — merchant 示例契约源（`schema.graphql` / `api-contract.json` / `tkwf-codegen.json`）。
 - `contracts/error-codes.json` — 框架错误码源（同 `tkwf-tsclient/contracts/error-codes.json`）。
 - `fixtures/merchant-contract.ir.json` — 共享抽取器从上述三件套 + config 生成的 IR（入库，可复现）。
+- `fixtures/rest-vectors.json` — 共享 REST 向量（`fixtureVersion: 2`，与 TS/Dart/C# 字节一致；`sync-fixtures.mjs` 同步 rawfile 与 embedded）。
 - `fixtures/cross-sdk-vectors.json` — 跨 SDK 共享夹具（与 [`tkwf-dart-client`](https://github.com/LoongBa/tkwf-dart-client) `fixtures/cross-sdk-vectors.json` 字节一致）；`fixtures/scalar-vectors.json` — ArkTS 标量边界夹具（28 条，Dart/TS 按 D07E §8.3 同步；Decimal 仅字符串）。
+- **v4.10.188**：`tkwf_sdk` HAR **0.5.0** — new `runtime/rest_transport.ets` (`RestTransport` / `TkwfRestTransportOptions` / `diffRestRouting` / prefix diagnostics / `X-TKWF-Events` decoding; `RestTransport.isRawResult()` flat-response marker), `TkwfTransportType.Rest` + `TkwfOptions` REST config (endpoint must be host root), `isRawResult()` flat-response decode, `Index.ets` exports **160** (was 152); shared `fixtures/rest-vectors.json` `fixtureVersion: 2` (SHA-256 `27ECDB59…`); Hypium **234/234**, HAP 0 ArkTS errors; no upload API (unchanged boundary).
 - **v4.10.185**：`tkwf_sdk` HAR **0.4.0** — host convenience methods unified on `TkwfCallOptions` (`TkwfLoginAsOptions`/`TkwfLoginContextOptions` remove `cancelToken`; `loginAs(u,p,loginOptions?,callOptions?)`, `loginByPassword(u,p,callOptions?)`, `loginByContext(u,c,context?,callOptions?)`, `loginSecure(u,p,callOptions?,cryptoApi?,iterations?,onProgress?)`, `registerSecure(u,p,callOptions?,cryptoApi?,iterations?)`, `logout(broadcast?,callOptions?)`, `ping(callOptions?)`); login-family `request.cancelToken` manual fields removed and `sendRaw` reuses `TkwfContext.executeRequestRaw` (`buildEffective` single source, no dispatchError) — login/logout/ping cancellation is now effective instead of silently ignored; compound login deadline budget; shared fixture `fixtureVersion:6` (`hostCallOptions` 7 cases); Hypium **185/185**, HAP 0 ArkTS errors, exports 152 unchanged.
 - **v4.10.184**：`fixtures/merchant-contract.ir.json` `scalarWires` 增 `"UnsignedByte": "number"`（对齐 `@tkwf/tsclient` 1.8.0 单源标量注册表；`emit-arkts` 对 `scalarWires` 做全量键集合校验，旧 IR 缺键会 fail-loud 提示重 extract）；`tkwf_sdk` 运行时代码零改动（版本不变）。
 - **v4.10.181**：`tkwf_sdk` HAR **0.3.1** — `readDecimal`/`encodeDecimal` 去 trim，拒绝首尾空白 Decimal 文本（与 TS/Dart/服务端一致；自由输入调用方先 trim/校验）；`scalar-vectors.json` trimmed 用例改 reject（SHA-256 `574F1281C21A2B80F49E38BC3F323DB46F3FD57C0E7A8E3A7A5F6E486EAFD552`，rawfile/`fixture_embedded.ets` 同步）；`cross-sdk-vectors.json` v5 不变（SHA-256 `B71508CC3A68C3DB7C6F25DCD723BD9A225BAFCFCB4A443D43D7E6DE1F69729C`）；`createCryptoCapabilityProbe` 模块内导出（`Index.ets` 导出保持 **152**），示例测试经包内子路径 `tkwf_sdk/src/main/ets/runtime/crypto` 导入验证 canIUse 缺失/抛异常→true+首次 warn 一次、false→false（相对路径被编译器 00309001 禁止）；HAP 0 ArkTS 错误 + Hypium **177/177**（6 套件）。
@@ -30,7 +32,7 @@ tkwf-arkts-client/
 │  └─ scalar-vectors.json
 ├─ scripts/sync-sdk-exports.mjs    从 tkwf_sdk/Index.ets 生成/校验导出名 fixture（对拍 tkwf-tsclient）
 ├─ sync-fixtures.mjs               同步 rawfile 副本与 fixture_embedded.ets
-├─ tkwf_sdk/                       运行时 HAR（version 0.4.0；不含测试/页面）
+├─ tkwf_sdk/                       运行时 HAR（version 0.5.0；不含测试/页面）
 │  ├─ Index.ets                    唯一公共 barrel（显式 export）
 │  ├─ oh-package.json5 / build-profile.json5 / hvigorfile.ts / src/main/module.json5
 │  └─ src/main/ets/
@@ -48,7 +50,7 @@ tkwf-arkts-client/
       ├─ src/test/List.test.ets              本地单测入口（hvigorw test）
       └─ src/ohosTest/
          ├─ module.json5                     ohosTest 外壳（hvigor CLI 必需）
-         └─ ets/{support/*,test/*.test.ets}  6 套件：CrossSdkFixture / ScalarBoundary / QueryBuilderEnum / HostAndSession / GeneratedContract / DemoHttpClient
+         └─ ets/{support/*,test/*.test.ets}  7 套件：CrossSdkFixture / ScalarBoundary / QueryBuilderEnum / HostAndSession / GeneratedContract / DemoHttpClient / RestTransport
 ```
 
 ## 代码生成（只消费共享 IR）
