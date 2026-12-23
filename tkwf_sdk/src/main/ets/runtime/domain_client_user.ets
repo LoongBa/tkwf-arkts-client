@@ -1,4 +1,4 @@
-import { TkwfCancelToken } from './cancel';
+import { cancellationError } from './cancel';
 import { TkwfContext, normalizeClientError } from './contracts';
 import { AuthCrypto, TkwfCryptoApi } from './crypto';
 import { DomainClientError, TkwfErrorCodes } from './error';
@@ -11,7 +11,7 @@ import {
 } from './payloads';
 import { ExternalSession, TkwfSession } from './session';
 import { TkwfStorage } from './storage';
-import { TkwfOperationKind, TkwfRequest } from './types';
+import { TkwfCallOptions, TkwfOperationKind, TkwfRequest } from './types';
 
 /** Host-side bridge implemented by TkwfHost (keeps authState in sync). */
 export interface TkwfHostBridge {
@@ -24,21 +24,19 @@ export const CHALLENGE_SELECTION = 'challengeToken salt iterations';
 export const REGISTER_SELECTION = 'success message';
 export const PING_SELECTION = 'success isAuthenticated userName sessionKey';
 
-/** Options for `DomainClientUser.loginAs`. */
+/** Options for `DomainClientUser.loginAs` (login-specific only; call semantics use `TkwfCallOptions`). */
 export class TkwfLoginAsOptions {
-  cancelToken: TkwfCancelToken | null = null;
   crypto: TkwfCryptoApi | null = null;
   iterations: number | null = null;
   onProgress: ((phase: string) => void) | null = null;
 }
 
-/** Optional context fields for `DomainClientUser.loginByContext`. */
+/** Optional context fields for `DomainClientUser.loginByContext` (login-specific only). */
 export class TkwfLoginContextOptions {
   loginFrom: string = 'PC_WEB';
   authType: string = 'PASSWORD';
   authInfo: string | null = null;
   deviceId: string | null = null;
-  cancelToken: TkwfCancelToken | null = null;
 }
 
 /**
@@ -120,11 +118,6 @@ export class DomainClientUser {
     return ctx;
   }
 
-  private bearerToken(): string | null {
-    const external = this.externalSessionValue;
-    return external === null ? null : external.accessToken;
-  }
-
   /** Internal wiring by TkwfHost; not for application code. */
   attach(context: TkwfContext, bridge: TkwfHostBridge): void {
     this.context = context;
@@ -204,33 +197,74 @@ export class DomainClientUser {
     }
   }
 
-  private send(request: TkwfRequest): Promise<WireObject> {
-    return this.contextValue.executeRequest(request, null);
+  private send(
+    request: TkwfRequest,
+    options: TkwfCallOptions | null = null,
+  ): Promise<WireObject> {
+    return this.contextValue.executeRequest(request, options);
   }
 
-  /** Raw send bypassing `handleError` (best-effort logout / silent ping). */
-  private sendRaw(request: TkwfRequest): Promise<WireObject> {
-    const key = this.sessionKeyValue;
-    const bearer = this.bearerToken();
-    const effective = new TkwfRequest(
-      request.field,
-      request.kind,
-      request.variables,
-      request.variableTypes,
-      request.selection,
-    );
-    effective.sessionKey = request.sessionKey !== null
-      ? request.sessionKey
-      : ((key !== null && key.length > 0) ? key : null);
-    effective.bearerToken = request.bearerToken !== null
-      ? request.bearerToken
-      : bearer;
-    effective.cancelToken = request.cancelToken;
-    effective.tenantId = request.tenantId;
-    effective.tenantSpecified = request.tenantSpecified;
-    effective.timeoutMs = request.timeoutMs;
-    effective.idempotencyKey = request.idempotencyKey;
-    return this.contextValue.transport.execute(effective);
+  /** Raw send bypassing `handleError` (best-effort logout / silent ping) — single-source effective pipeline. */
+  private sendRaw(
+    request: TkwfRequest,
+    options: TkwfCallOptions | null = null,
+  ): Promise<WireObject> {
+    return this.contextValue.executeRequestRaw(request, options);
+  }
+
+  /** v4.10.185 (C-33): fail-loud timeout validation before pre-cancel / I/O (ADR158). */
+  private async validateCallOptionsTimeout(options: TkwfCallOptions | null): Promise<void> {
+    if (options !== null && options.timeoutMs !== undefined) {
+      const timeoutMs = options.timeoutMs;
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        const err = new DomainClientError(
+          'timeoutMs must be a positive finite number.',
+          TkwfErrorCodes.invalidArgument,
+        );
+        await this.dispatchError(err);
+        throw err;
+      }
+    }
+  }
+
+  /** v4.10.185 (C-33, R1-C3): derives a child call budget from the compound-call deadline.
+   * Caller cancellation wins over timeout (first-wins, matching transport semantics). */
+  private async stepCallOptions(
+    options: TkwfCallOptions | null,
+    deadline: number | null,
+    operation: string,
+  ): Promise<TkwfCallOptions | null> {
+    const callerToken = options === null ? undefined : options.cancelToken;
+    if (callerToken !== undefined && callerToken.cancelled) {
+      const err = cancellationError(callerToken);
+      await this.dispatchError(err);
+      throw err;
+    }
+    if (deadline === null) {
+      return options;
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      const err = new DomainClientError(
+        operation + ' timed out before completing all steps.',
+        TkwfErrorCodes.timeout,
+      );
+      await this.dispatchError(err);
+      throw err;
+    }
+    const next: TkwfCallOptions = { timeoutMs: remaining };
+    if (options !== null) {
+      if (options.tenantId !== undefined) {
+        next.tenantId = options.tenantId;
+      }
+      if (options.cancelToken !== undefined) {
+        next.cancelToken = options.cancelToken;
+      }
+      if (options.idempotencyKey !== undefined) {
+        next.idempotencyKey = options.idempotencyKey;
+      }
+    }
+    return next;
   }
 
   private decodeObject(data: Object | null, field: string): WireObject {
@@ -330,26 +364,27 @@ export class DomainClientUser {
     userName: string,
     password: string,
     options: TkwfLoginAsOptions | null = null,
+    callOptions: TkwfCallOptions | null = null,
   ): Promise<TkwfLoginPayload> {
     const opts = options === null ? new TkwfLoginAsOptions() : options;
     if (this.useSecureLogin) {
       return this.loginSecure(
         userName,
         password,
-        opts.cancelToken,
+        callOptions,
         opts.crypto,
         opts.iterations,
         opts.onProgress,
       );
     }
-    return this.loginByPassword(userName, password, opts.cancelToken);
+    return this.loginByPassword(userName, password, callOptions);
   }
 
   /** Plaintext password login (only over TLS / when secure login is disabled). */
   async loginByPassword(
     userName: string,
     password: string,
-    cancelToken: TkwfCancelToken | null = null,
+    callOptions: TkwfCallOptions | null = null,
   ): Promise<TkwfLoginPayload> {
     const variables: WireObject = {
       'userName': userName,
@@ -366,8 +401,7 @@ export class DomainClientUser {
       variableTypes,
       LOGIN_SELECTION,
     );
-    request.cancelToken = cancelToken;
-    const body = await this.send(request);
+    const body = await this.send(request, callOptions);
     const payload = await this.runDecode(
       'loginByPassword',
       (): TkwfLoginPayload => this.decodeOperationResult<TkwfLoginPayload>(
@@ -388,6 +422,7 @@ export class DomainClientUser {
     userName: string,
     credential: string,
     options: TkwfLoginContextOptions | null = null,
+    callOptions: TkwfCallOptions | null = null,
   ): Promise<TkwfLoginPayload> {
     const opts = options === null ? new TkwfLoginContextOptions() : options;
     const input: WireObject = {
@@ -411,8 +446,7 @@ export class DomainClientUser {
       variableTypes,
       LOGIN_SELECTION,
     );
-    request.cancelToken = opts.cancelToken;
-    const body = await this.send(request);
+    const body = await this.send(request, callOptions);
     const payload = await this.runDecode(
       'loginByContext',
       (): TkwfLoginPayload => this.decodeOperationResult<TkwfLoginPayload>(
@@ -436,13 +470,19 @@ export class DomainClientUser {
   async loginSecure(
     userName: string,
     password: string,
-    cancelToken: TkwfCancelToken | null = null,
+    callOptions: TkwfCallOptions | null = null,
     cryptoApi: TkwfCryptoApi | null = null,
     iterations: number | null = null,
     onProgress: ((phase: string) => void) | null = null,
   ): Promise<TkwfLoginPayload> {
+    await this.validateCallOptionsTimeout(callOptions);
+    const deadline: number | null = callOptions !== null && callOptions.timeoutMs !== undefined
+      ? Date.now() + callOptions.timeoutMs
+      : null;
     const cryptoImpl = cryptoApi === null ? AuthCrypto.instance : cryptoApi;
 
+    const challengeOptions =
+      await this.stepCallOptions(callOptions, deadline, 'loginSecure');
     if (onProgress !== null) {
       onProgress('hashing');
     }
@@ -455,8 +495,7 @@ export class DomainClientUser {
       chTypes,
       CHALLENGE_SELECTION,
     );
-    chRequest.cancelToken = cancelToken;
-    const challengeBody = await this.send(chRequest);
+    const challengeBody = await this.send(chRequest, challengeOptions);
     const challenge = await this.runDecode(
       'requestChallenge',
       (): TkwfChallengeResponse => this.decodeOperationResult<TkwfChallengeResponse>(
@@ -467,11 +506,13 @@ export class DomainClientUser {
       ),
     );
     const iters = iterations === null ? challenge.iterations : iterations;
+    await this.stepCallOptions(callOptions, deadline, 'loginSecure');
     const clientHash = await this.runCrypto(
       'loginSecure',
       (): Promise<Uint8Array> => cryptoImpl.pbkdf2(password, challenge.salt, iters),
     );
 
+    await this.stepCallOptions(callOptions, deadline, 'loginSecure');
     if (onProgress !== null) {
       onProgress('signing');
     }
@@ -480,26 +521,32 @@ export class DomainClientUser {
       (): Promise<string> => cryptoImpl.hmac(clientHash, challenge.challengeToken),
     );
 
+    const submitOptions =
+      await this.stepCallOptions(callOptions, deadline, 'loginSecure');
     if (onProgress !== null) {
       onProgress('submitting');
     }
     const ctxOptions = new TkwfLoginContextOptions();
     ctxOptions.authType = 'SECURE_PASSWORD';
     ctxOptions.authInfo = challenge.challengeToken;
-    ctxOptions.cancelToken = cancelToken;
-    return this.loginByContext(userName, response, ctxOptions);
+    return this.loginByContext(userName, response, ctxOptions, submitOptions);
   }
 
   /** Secure registration: random salt -> PBKDF2 -> submit `clientHash` + `salt`. */
   async registerSecure(
     userName: string,
     password: string,
-    cancelToken: TkwfCancelToken | null = null,
+    callOptions: TkwfCallOptions | null = null,
     cryptoApi: TkwfCryptoApi | null = null,
     iterations: number | null = null,
   ): Promise<TkwfRegisterResult> {
+    await this.validateCallOptionsTimeout(callOptions);
+    const deadline: number | null = callOptions !== null && callOptions.timeoutMs !== undefined
+      ? Date.now() + callOptions.timeoutMs
+      : null;
     const cryptoImpl = cryptoApi === null ? AuthCrypto.instance : cryptoApi;
     const iters = iterations === null ? 600000 : iterations;
+    await this.stepCallOptions(callOptions, deadline, 'registerSecure');
     const salt = await this.runCrypto(
       'registerSecure',
       (): Promise<string> => Promise.resolve(cryptoImpl.randomSalt()),
@@ -523,8 +570,9 @@ export class DomainClientUser {
       variableTypes,
       REGISTER_SELECTION,
     );
-    request.cancelToken = cancelToken;
-    const body = await this.send(request);
+    const submitOptions =
+      await this.stepCallOptions(callOptions, deadline, 'registerSecure');
+    const body = await this.send(request, submitOptions);
     return this.runDecode(
       'registerSecure',
       (): TkwfRegisterResult => this.decodeOperationResult<TkwfRegisterResult>(
@@ -541,7 +589,7 @@ export class DomainClientUser {
   /** Logout: best-effort remote broadcast, then clear local state + storage. */
   async logout(
     broadcast: boolean = false,
-    cancelToken: TkwfCancelToken | null = null,
+    callOptions: TkwfCallOptions | null = null,
   ): Promise<void> {
     if (this.isAuthenticated) {
       try {
@@ -554,8 +602,7 @@ export class DomainClientUser {
           variableTypes,
           'success',
         );
-        request.cancelToken = cancelToken;
-        await this.sendRaw(request);
+        await this.sendRaw(request, callOptions);
       } catch (err) {
         // Best-effort: local state is cleared regardless.
       }
@@ -564,7 +611,7 @@ export class DomainClientUser {
   }
 
   /** Session heartbeat: sends `ping`; returns null on failure (always silent). */
-  async ping(cancelToken: TkwfCancelToken | null = null): Promise<TkwfPingResult | null> {
+  async ping(callOptions: TkwfCallOptions | null = null): Promise<TkwfPingResult | null> {
     try {
       const request = new TkwfRequest(
         'ping',
@@ -573,8 +620,7 @@ export class DomainClientUser {
         null,
         PING_SELECTION,
       );
-      request.cancelToken = cancelToken;
-      const body = await this.sendRaw(request);
+      const body = await this.sendRaw(request, callOptions);
       return this.decodeOperationResult<TkwfPingResult>(
         body,
         'ping',

@@ -1180,6 +1180,153 @@ export class CancelAwareHttpClient implements TkwfHttpClient {
   }
 }
 
+export class HostCallOptionsCase {
+  readonly name: string;
+  readonly entry: string;
+  readonly transport: string;
+  readonly timeoutMs: number | null;
+  readonly preCancelled: boolean;
+  readonly tenantMode: string | null;
+  readonly tenantValue: string | null;
+  readonly hostTenantId: string | null;
+  readonly cryptoDelayMs: number | null;
+  readonly expectedOutcome: string;
+  readonly expectedCode: string | null;
+  readonly expectedRequests: number | null;
+  readonly expectedObservedTenantId: string | null;
+  readonly expectedProgressPhases: Array<string> | null;
+
+  constructor(
+    name: string,
+    entry: string,
+    transport: string,
+    timeoutMs: number | null,
+    preCancelled: boolean,
+    tenantMode: string | null,
+    tenantValue: string | null,
+    hostTenantId: string | null,
+    cryptoDelayMs: number | null,
+    expectedOutcome: string,
+    expectedCode: string | null,
+    expectedRequests: number | null,
+    expectedObservedTenantId: string | null,
+    expectedProgressPhases: Array<string> | null,
+  ) {
+    this.name = name;
+    this.entry = entry;
+    this.transport = transport;
+    this.timeoutMs = timeoutMs;
+    this.preCancelled = preCancelled;
+    this.tenantMode = tenantMode;
+    this.tenantValue = tenantValue;
+    this.hostTenantId = hostTenantId;
+    this.cryptoDelayMs = cryptoDelayMs;
+    this.expectedOutcome = expectedOutcome;
+    this.expectedCode = expectedCode;
+    this.expectedRequests = expectedRequests;
+    this.expectedObservedTenantId = expectedObservedTenantId;
+    this.expectedProgressPhases = expectedProgressPhases;
+  }
+}
+
+export function parseHostCallOptionsCases(root: WireObject): Array<HostCallOptionsCase> {
+  const rawSection = root['hostCallOptions'];
+  if (rawSection === null || rawSection === undefined) {
+    return [];
+  }
+  const section = decodeWireObject(rawSection, 'hostCallOptions');
+  const cases: Array<HostCallOptionsCase> = [];
+  for (const item of readFixtureList(section['cases'], 'hostCallOptions.cases')) {
+    const map = decodeWireObject(item, 'hostCallOptions.cases[]');
+    const expected = decodeWireObject(map['expected'], 'hostCallOptions.expected');
+    const rawPhases = expected['progressPhases'];
+    const progressPhases: Array<string> | null = Array.isArray(rawPhases)
+      ? stringArrayFrom(rawPhases, 'hostCallOptions.expected.progressPhases')
+      : null;
+    cases.push(new HostCallOptionsCase(
+      readString(map['name'], 'hostCallOptions.name'),
+      readString(map['entry'], 'hostCallOptions.entry'),
+      readString(map['transport'], 'hostCallOptions.transport'),
+      optionalNumber(map['timeoutMs']),
+      readFixtureBoolean(map['preCancelled'], 'hostCallOptions.preCancelled'),
+      optionalString(map['tenantMode']),
+      optionalString(map['tenantValue']),
+      optionalString(map['hostTenantId']),
+      optionalNumber(map['cryptoDelayMs']),
+      readString(expected['outcome'], 'hostCallOptions.expected.outcome'),
+      optionalString(expected['code']),
+      optionalNumber(expected['requests']),
+      optionalString(expected['observedTenantId']),
+      progressPhases,
+    ));
+  }
+  return cases;
+}
+
+export class HostCallOptionsHttpClient implements TkwfHttpClient {
+  readonly mode: string;
+  sentCount: number = 0;
+  seenTenant: string | null = null;
+  private secureStep: number = 0;
+
+  constructor(mode: string) {
+    this.mode = mode;
+  }
+
+  async send(
+    request: TkwfHttpRequest,
+    cancelToken: TkwfCancelToken | null,
+  ): Promise<TkwfHttpResponse> {
+    this.sentCount++;
+    const keys = Object.keys(request.headers);
+    for (const key of keys) {
+      if (key.toLowerCase() === 'x-tenant-id') {
+        this.seenTenant = request.headers[key];
+      }
+    }
+    if (this.mode === 'hang') {
+      return new Promise<TkwfHttpResponse>((_resolve, reject) => {
+        if (cancelToken !== null) {
+          cancelToken.onCancel(() => {
+            reject(cancellationError(cancelToken));
+          });
+        }
+      });
+    }
+    if (this.mode === 'secure') {
+      this.secureStep++;
+      if (this.secureStep === 1) {
+        return new TkwfHttpResponse(
+          200,
+          { 'content-type': 'application/json' },
+          '{"data":{"requestChallenge":{"challengeToken":"Y3Q=","salt":"00112233445566778899aabbccddeeff","iterations":1000}}}',
+        );
+      }
+      return new TkwfHttpResponse(
+        200,
+        { 'content-type': 'application/json' },
+        '{"data":{"loginByContext":{"success":true,"sessionKey":"sk","userName":"fixture"}}}',
+      );
+    }
+    if (this.mode === 'register') {
+      return new TkwfHttpResponse(
+        200,
+        { 'content-type': 'application/json' },
+        '{"data":{"registerSecure":{"success":true}}}',
+      );
+    }
+    return new TkwfHttpResponse(
+      200,
+      { 'content-type': 'application/json' },
+      '{"data":{"loginByPassword":{"success":true,"sessionKey":"sk","userName":"fixture"}}}',
+    );
+  }
+
+  async close(): Promise<void> {
+    // nothing to release
+  }
+}
+
 export function newFixtureError(): DomainClientError {
   return new DomainClientError('unreachable', TkwfErrorCodes.unknown);
 }

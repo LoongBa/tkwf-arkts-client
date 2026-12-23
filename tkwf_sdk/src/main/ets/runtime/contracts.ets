@@ -167,6 +167,27 @@ export class TkwfContext {
     }
   }
 
+  /**
+   * v4.10.185 (C-33, R1-C2): executes one operation through the single
+   * effective-call pipeline (buildEffective: auth/tenant/cancel/timeout/
+   * idempotency + timer/link cleanup) WITHOUT dispatching errors to user /
+   * global handlers. Used by best-effort logout / silent ping (`sendRaw`).
+   */
+  async executeRequestRaw(
+    request: TkwfRequest,
+    options: TkwfCallOptions | null = null,
+  ): Promise<WireObject> {
+    let prepared: TkwfEffectiveCall | null = null;
+    try {
+      prepared = await this.buildEffective(request, options);
+      return await this.delegate.getTransport().execute(prepared.request);
+    } finally {
+      if (prepared !== null) {
+        prepared.dispose();
+      }
+    }
+  }
+
   /** Executes a raw GraphQL document (QueryBuilder). */
   async executeRawGraphQL(
     query: string,

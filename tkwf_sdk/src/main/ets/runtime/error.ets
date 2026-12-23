@@ -65,7 +65,7 @@ export class DomainClientError extends Error {
   }
 }
 
-/** Canonical error code constants: server 16 from error-codes.json + client-only codes. */
+/** Canonical error code constants: server 17 from error-codes.json + client-only codes. */
 export class TkwfErrorCodes {
   // Server codes: aliases of generated constants (single source: error-codes.json).
   static readonly authRequired: string = TkwfServerErrorCodes.authRequired;
@@ -73,6 +73,7 @@ export class TkwfErrorCodes {
   static readonly forbidden: string = TkwfServerErrorCodes.forbidden;
   static readonly notFound: string = TkwfServerErrorCodes.notFound;
   static readonly validationError: string = TkwfServerErrorCodes.validationError;
+  static readonly invalidArgument: string = TkwfServerErrorCodes.invalidArgument;
   static readonly conflict: string = TkwfServerErrorCodes.conflict;
   static readonly domainError: string = TkwfServerErrorCodes.domainError;
   static readonly internalError: string = TkwfServerErrorCodes.internalError;
@@ -96,7 +97,6 @@ export class TkwfErrorCodes {
   static readonly timeout: string = 'TIMEOUT';
   static readonly cancelled: string = 'CANCELLED';
   static readonly unknown: string = 'UNKNOWN';
-  static readonly invalidArgument: string = 'INVALID_ARGUMENT';
   static readonly externalLoginFailed: string = 'EXTERNAL_LOGIN_FAILED';
   static readonly jwtSessionInvalid: string = 'JWT_SESSION_INVALID';
 
@@ -106,6 +106,7 @@ export class TkwfErrorCodes {
     TkwfServerErrorCodes.forbidden,
     TkwfServerErrorCodes.notFound,
     TkwfServerErrorCodes.validationError,
+    TkwfServerErrorCodes.invalidArgument,
     TkwfServerErrorCodes.conflict,
     TkwfServerErrorCodes.domainError,
     TkwfServerErrorCodes.internalError,
@@ -122,7 +123,6 @@ export class TkwfErrorCodes {
     'TIMEOUT',
     'CANCELLED',
     'UNKNOWN',
-    'INVALID_ARGUMENT',
     'EXTERNAL_LOGIN_FAILED',
     'JWT_SESSION_INVALID',
   ];

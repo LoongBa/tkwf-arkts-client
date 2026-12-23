@@ -10,6 +10,7 @@ import {
   InMemoryStorage,
   TkwfAuthState,
   TkwfAuthStateKind,
+  TkwfCallOptions,
   TkwfCancelLink,
   TkwfCancelToken,
   TkwfCryptoApi,
@@ -374,6 +375,81 @@ export default function hostAndSessionTest(): void {
         expect(inputMap['credential'] ?? '').assertEqual('deadbeef');
         expect(inputMap['loginFrom'] ?? '').assertEqual('PC_WEB');
       }
+      await host.dispose();
+    });
+
+    it('v4.10.185 C-33: login/ping/logout consume TkwfCallOptions and sendRaw reuses effective pipeline', Level.LEVEL1, async () => {
+      const transport = new FakeTransport((request: TkwfRequest): WireObject => {
+        const data: WireObject = {};
+        if (request.field === 'loginByPassword') {
+          const loginPayload: WireObject = {
+            'success': true,
+            'userName': 'bob',
+            'displayName': 'Bob',
+            'sessionKey': 'sess-bob',
+          };
+          data['loginByPassword'] = loginPayload;
+        } else if (request.field === 'ping') {
+          const pingPayload: WireObject = {
+            'success': true,
+            'isAuthenticated': true,
+            'userName': 'bob',
+            'sessionKey': 'sess-bob',
+          };
+          data['ping'] = pingPayload;
+        } else if (request.field === 'logout') {
+          data['logout'] = true;
+        } else {
+          data[request.field] = null;
+        }
+        const body: WireObject = {};
+        body['data'] = data;
+        return body;
+      });
+      const options = optionsWithTransport(transport);
+      options.useSecureLogin = false;
+      const host = new TkwfHost('call-options-app', options);
+      await host.bootstrap();
+
+      const loginCallOptions: TkwfCallOptions = {
+        timeoutMs: 5000,
+        tenantId: 'tenant-a',
+        idempotencyKey: 'login-key',
+      };
+      await host.guest.loginAs('bob', 'secret', null, loginCallOptions);
+      const loginRequest = transport.requests[0];
+      expect(loginRequest.field).assertEqual('loginByPassword');
+      expect(loginRequest.tenantId).assertEqual('tenant-a');
+      expect(loginRequest.tenantSpecified).assertTrue();
+      expect(loginRequest.timeoutMs).assertEqual(5000);
+      expect(loginRequest.idempotencyKey).assertEqual('login-key');
+
+      const pingCallOptions: TkwfCallOptions = {
+        timeoutMs: 1200,
+        tenantId: null,
+        idempotencyKey: 'ping-key',
+      };
+      const ping = await host.guest.ping(pingCallOptions);
+      expect(ping !== null).assertTrue();
+      const pingRequest = transport.requests[transport.requests.length - 1];
+      expect(pingRequest.field).assertEqual('ping');
+      expect(pingRequest.tenantSpecified).assertTrue();
+      expect(pingRequest.tenantId).assertEqual(null);
+      expect(pingRequest.timeoutMs).assertEqual(1200);
+      expect(pingRequest.idempotencyKey).assertEqual('ping-key');
+
+      const logoutCallOptions: TkwfCallOptions = {
+        timeoutMs: 900,
+        tenantId: 'logout-tenant',
+        idempotencyKey: 'logout-key',
+      };
+      await host.guest.logout(false, logoutCallOptions);
+      const logoutRequest = transport.requests[transport.requests.length - 1];
+      expect(logoutRequest.field).assertEqual('logout');
+      expect(logoutRequest.tenantId).assertEqual('logout-tenant');
+      expect(logoutRequest.tenantSpecified).assertTrue();
+      expect(logoutRequest.timeoutMs).assertEqual(900);
+      expect(logoutRequest.idempotencyKey).assertEqual('logout-key');
       await host.dispose();
     });
   });

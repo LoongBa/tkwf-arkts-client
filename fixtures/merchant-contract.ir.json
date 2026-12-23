@@ -1,7 +1,7 @@
 {
   "irSchemaVersion": 1,
   "schemaVersion": 1,
-  "contractHash": "sha256:75c131aa33b55bf40edf8bbd7398a0091740481158a97e34790526ca20639b64",
+  "contractHash": "sha256:69f487806ce1efd49621ce492b6ce54a5609550adf9ed54ec5d08bedcd9c1334",
   "schemaHash": "sha256:6f933f00a73ebbbd6f1ff8c4fcaa6bc04311267ac2fc1035b0fad43ef1eb9e30",
   "domain": "merchant",
   "scalarWires": {
@@ -332,7 +332,7 @@
           "gqlType": "Any",
           "isNonNull": false,
           "isList": false,
-          "isScalar": false
+          "isScalar": true
         },
         {
           "name": "tags",
@@ -658,6 +658,13 @@
       "defaultHandling": "showValidation"
     },
     {
+      "name": "InvalidArgument",
+      "code": "INVALID_ARGUMENT",
+      "category": "business",
+      "description": "请求参数无效（如分页游标格式错误）。",
+      "defaultHandling": "showValidation"
+    },
+    {
       "name": "Conflict",
       "code": "CONFLICT",
       "category": "business",
@@ -741,14 +748,14 @@
     "sourceHashes": {
       "schema": "sha256:6f933f00a73ebbbd6f1ff8c4fcaa6bc04311267ac2fc1035b0fad43ef1eb9e30",
       "apiContract": "sha256:eb3758f7312d37018bff994f16fa83ecdc8483ec28cf047bcd1942befec246a1",
-      "errorCodes": "sha256:5d7309c6f961afb040dd83e66974c154011cfe1a5a065de63298eb06ef038307",
+      "errorCodes": "sha256:822fe7feee7bd95742e2bf582f5f09b353212b1c73501b8beffb6886a45fc2f3",
       "config": "sha256:9eb2fa52cfb36322a4886d7dea2f4998baffd946770d731ee64447cd9e6af267"
     },
     "operationCount": 4,
     "typeCount": 10,
     "enumCount": 2,
     "queryableEntityCount": 1,
-    "errorCodeCount": 16,
+    "errorCodeCount": 17,
     "operationNames": [
       "createStore",
       "listStores",

@@ -1,4 +1,4 @@
-// GENERATED — DO NOT EDIT. generator=tkwf_arkts_codegen v0.1.0 codeCount=16
+// GENERATED — DO NOT EDIT. generator=tkwf_arkts_codegen v0.1.0 codeCount=17
 // Generated from `error-codes.json` (single source: DomainException.ErrorCodes).
 
 export class TkwfServerErrorCodes {
@@ -7,6 +7,7 @@ export class TkwfServerErrorCodes {
   static readonly forbidden: string = 'FORBIDDEN';
   static readonly notFound: string = 'NOT_FOUND';
   static readonly validationError: string = 'VALIDATION_ERROR';
+  static readonly invalidArgument: string = 'INVALID_ARGUMENT';
   static readonly conflict: string = 'CONFLICT';
   static readonly domainError: string = 'DOMAIN_ERROR';
   static readonly internalError: string = 'INTERNAL_ERROR';
@@ -26,6 +27,7 @@ export class TkwfServerErrorCodes {
     'FORBIDDEN',
     'NOT_FOUND',
     'VALIDATION_ERROR',
+    'INVALID_ARGUMENT',
     'CONFLICT',
     'DOMAIN_ERROR',
     'INTERNAL_ERROR',
@@ -46,6 +48,7 @@ export class TkwfServerErrorCodes {
     'FORBIDDEN': 'FORBIDDEN',
     'NOT_FOUND': 'NOT_FOUND',
     'VALIDATION_ERROR': 'VALIDATION_ERROR',
+    'INVALID_ARGUMENT': 'INVALID_ARGUMENT',
     'CONFLICT': 'CONFLICT',
     'DOMAIN_ERROR': 'DOMAIN_ERROR',
     'INTERNAL_ERROR': 'INTERNAL_ERROR',

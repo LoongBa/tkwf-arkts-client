@@ -10,9 +10,13 @@ import {
   TkwfCallOptions,
   TkwfCancelToken,
   TkwfContext,
+  TkwfCryptoApi,
   TkwfErrorCodes,
   TkwfEventBus,
+  TkwfHost,
+  TkwfLoginAsOptions,
   TkwfOperationKind,
+  TkwfOptions,
   TkwfPagedResponse,
   TkwfRequest,
   TkwfRetryConfig,
@@ -35,6 +39,8 @@ import {
   FixtureDelegate,
   FixtureEntity,
   FixtureQb,
+  HostCallOptionsCase,
+  HostCallOptionsHttpClient,
   QueryBuilderCase,
   QueryBuilderVectors,
   QueryStep,
@@ -51,6 +57,7 @@ import {
   parseCallOptionsVectors,
   parseErrorMappingVectors,
   parseEventsVectors,
+  parseHostCallOptionsCases,
   parseQueryBuilderVectors,
   parseRetryVectors,
   parseTransportVectors,
@@ -60,8 +67,8 @@ export default function crossSdkFixtureTest(): void {
   const root = fixtureRoot('cross-sdk-vectors.json');
 
   describe('cross-sdk fixture: version', () => {
-    it('fixtureVersion is 5', Level.LEVEL1, () => {
-      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(5);
+    it('fixtureVersion is 6', Level.LEVEL1, () => {
+      expect(mustNumber(optionalNumber(root['fixtureVersion']), 'fixtureVersion')).assertEqual(6);
     });
   });
 
@@ -400,6 +407,158 @@ export default function crossSdkFixtureTest(): void {
       expect(timeoutToken.activeListeners).assertEqual(0);
     });
   });
+
+  describe('cross-sdk fixture: hostCallOptions', () => {
+    const cases: Array<HostCallOptionsCase> = parseHostCallOptionsCases(root);
+    it('hostCallOptions fixture has all 9 cases', Level.LEVEL1, () => {
+      expect(cases.length).assertEqual(9);
+    });
+    for (const vector of cases) {
+      it(vector.name, Level.LEVEL1, async () => {
+        const client = new HostCallOptionsHttpClient(vector.transport);
+        const globalErrors: Array<DomainClientError> = [];
+        const options = new TkwfOptions('http://localhost/graphql');
+        options.httpClient = client;
+        options.onGlobalError = (error: DomainClientError): void => {
+          globalErrors.push(error);
+        };
+        options.retry = new TkwfRetryConfig(1, 0, 0, 0, null, false);
+        options.useSecureLogin = vector.entry === 'loginAsSecure';
+        if (vector.hostTenantId !== null) {
+          options.tenantId = vector.hostTenantId;
+        }
+        const host = new TkwfHost('fixture-host-call-options', options);
+        await host.bootstrap();
+        try {
+          const callOptions: TkwfCallOptions = {};
+          if (vector.timeoutMs !== null) {
+            callOptions.timeoutMs = vector.timeoutMs;
+          }
+          if (vector.preCancelled) {
+            const token = new TkwfCancelToken();
+            token.cancel();
+            callOptions.cancelToken = token;
+          }
+          if (vector.tenantMode === 'specific') {
+            callOptions.tenantId = vector.tenantValue;
+          } else if (vector.tenantMode === 'suppress') {
+            callOptions.tenantId = null;
+          }
+          const phases: Array<string> = [];
+          let outcome = 'success';
+          let errorCode: string | null = null;
+          try {
+            const delayMs = vector.cryptoDelayMs === null ? 0 : vector.cryptoDelayMs;
+            const crypto = new HostCallOptionsCrypto(delayMs);
+            if (vector.entry === 'secureLogin') {
+              await host.guest.loginSecure(
+                'fixture',
+                'secret',
+                callOptions,
+                crypto,
+                1000,
+                (phase: string): void => {
+                  phases.push(phase);
+                },
+              );
+            } else if (vector.entry === 'registerSecure') {
+              await host.guest.registerSecure(
+                'fixture',
+                'secret',
+                callOptions,
+                crypto,
+                1000,
+              );
+            } else if (vector.entry === 'loginAsSecure') {
+              const loginOptions = new TkwfLoginAsOptions();
+              loginOptions.crypto = crypto;
+              loginOptions.iterations = 1000;
+              loginOptions.onProgress = (phase: string): void => {
+                phases.push(phase);
+              };
+              await host.guest.loginAs('fixture', 'secret', loginOptions, callOptions);
+            } else {
+              await host.guest.loginAs('fixture', 'secret', null, callOptions);
+            }
+          } catch (err) {
+            if (err instanceof DomainClientError) {
+              outcome = 'error';
+              errorCode = err.code;
+            } else {
+              throw err as Error;
+            }
+          }
+          expect(outcome).assertEqual(vector.expectedOutcome);
+          expect(errorCode).assertEqual(vector.expectedCode);
+          expect(client.seenTenant).assertEqual(vector.expectedObservedTenantId);
+          if (vector.expectedRequests !== null) {
+            expect(client.sentCount).assertEqual(vector.expectedRequests);
+          }
+          if (vector.expectedProgressPhases !== null) {
+            expect(phases.join(',')).assertEqual(vector.expectedProgressPhases.join(','));
+          }
+          if (outcome === 'error' && errorCode !== null) {
+            let matched = false;
+            for (const ge of globalErrors) {
+              if (ge.code === errorCode) {
+                matched = true;
+              }
+            }
+            expect(matched).assertTrue();
+          }
+        } finally {
+          await host.dispose();
+        }
+      });
+    }
+  });
+}
+
+class HostCallOptionsCrypto implements TkwfCryptoApi {
+  private readonly delayMs: number;
+
+  constructor(delayMs: number) {
+    this.delayMs = delayMs;
+  }
+
+  async pbkdf2(
+    password: string,
+    saltHex: string,
+    iterations: number,
+  ): Promise<Uint8Array> {
+    if (this.delayMs > 0) {
+      await new Promise<void>((resolve) => {
+        setTimeout((): void => {
+          resolve();
+        }, this.delayMs);
+      });
+    }
+    return new Uint8Array(32);
+  }
+
+  async hmac(keyBytes: Uint8Array, tokenBase64: string): Promise<string> {
+    return 'deadbeef';
+  }
+
+  randomSalt(): string {
+    return '00';
+  }
+
+  randomCodeVerifier(): string {
+    return 'v'.repeat(43);
+  }
+
+  bytesToHex(bytes: Uint8Array): string {
+    return '00';
+  }
+
+  hexToBytes(hex: string): Uint8Array {
+    return new Uint8Array(0);
+  }
+
+  base64ToBytes(base64: string): Uint8Array {
+    return new Uint8Array(0);
+  }
 }
 
 function buildCallOptions(

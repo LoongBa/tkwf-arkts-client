@@ -94,6 +94,7 @@ export default function generatedContractTest(): void {
 
     it('maps server error codes from generated serverCodeMap but excludes clientOnly NETWORK_ERROR', Level.LEVEL1, () => {
       expect(mapServerErrorCode('AUTH_REQUIRED')).assertEqual(TkwfErrorCodes.authRequired);
+      expect(mapServerErrorCode('INVALID_ARGUMENT')).assertEqual(TkwfErrorCodes.invalidArgument);
       expect(mapServerErrorCode('NETWORK_ERROR')).assertNull();
       expect(TkwfErrorCodes.networkError).assertEqual('NETWORK_ERROR');
     });
